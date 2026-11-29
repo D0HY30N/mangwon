@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Least privilege: the workflow only needs to read the code.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Lint (gofmt, go vet)
+        run: make lint
+      - name: Test with the race detector
+        # Offline only: live tests that query real services need ASM_LIVE=1.
+        run: make race
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history so `git describe` can name the version
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Cross-compile (CGO_ENABLED=0)
+        run: make cross
+      - uses: actions/upload-artifact@v4
+        with:
+          name: asm-binaries
+          path: dist/
+          retention-days: 7
