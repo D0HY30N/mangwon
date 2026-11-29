@@ -415,3 +415,20 @@ func TestTokenFile(t *testing.T) {
 		t.Error("a too-short token must be refused")
 	}
 }
+
+func TestDemo(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	db := filepath.Join(e.dir, "demo.db")
+	code, out, errOut := e.mangwon(ctx, "--db", db, "demo")
+	if code != exitOK || !strings.Contains(out, "Wrote 8 demo snapshots") {
+		t.Fatalf("demo: exit %d\n%s%s", code, out, errOut)
+	}
+	if code, out, _ := e.mangwon(ctx, "--db", db, "snapshots", "--scope", "demo"); code != exitOK || strings.Count(out, "completed") != 8 {
+		t.Errorf("snapshots after demo: exit %d\n%s", code, out)
+	}
+	// Refuses to touch an existing database.
+	if code, _, errOut := e.mangwon(ctx, "--db", db, "demo"); code != exitError || !strings.Contains(errOut, "already exists") {
+		t.Errorf("second demo: exit %d, %s", code, errOut)
+	}
+}

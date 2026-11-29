@@ -24,3 +24,4 @@ provider-config.yaml
 # Burp extension build output
 /burp/build/
 /burp/.gradle/
+mangwon-demo.db*
