@@ -8,6 +8,7 @@ package collector
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -130,7 +131,7 @@ func runOne(ctx context.Context, j job, out chan<- model.Discovery) Stat {
 			}
 			d.Value = host
 		}
-		d.Source = st.Collector // a collector cannot claim to be another source
+		d.Source = sourceLabel(st.Collector, d.Source)
 		if Send(ctx, out, d) == nil {
 			st.Found++
 		}
@@ -138,4 +139,14 @@ func runOne(ctx context.Context, j job, out chan<- model.Discovery) Stat {
 	st.Err = <-errc
 	st.Elapsed = time.Since(start)
 	return st
+}
+
+// sourceLabel stops a collector from claiming to be another source. It may
+// only refine its own name: "subfinder:alienvault" is kept for the subfinder
+// collector, while anything else becomes plain "subfinder".
+func sourceLabel(collector, claimed string) string {
+	if sub, ok := strings.CutPrefix(claimed, collector+":"); ok && sub != "" && !strings.ContainsAny(sub, ": \t\n") {
+		return claimed
+	}
+	return collector
 }

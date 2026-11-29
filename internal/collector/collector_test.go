@@ -102,6 +102,23 @@ func TestRunFansInAndNormalizes(t *testing.T) {
 	}
 }
 
+func TestSourceLabel(t *testing.T) {
+	tests := []struct{ collector, claimed, want string }{
+		{"subfinder", "", "subfinder"},
+		{"subfinder", "subfinder:alienvault", "subfinder:alienvault"},
+		{"subfinder", "crtsh", "subfinder"},         // can't impersonate another collector
+		{"subfinder", "subfinderx:a", "subfinder"},  // prefix must end at ':'
+		{"subfinder", "subfinder:", "subfinder"},    // empty sub-source
+		{"subfinder", "subfinder:a:b", "subfinder"}, // no nesting
+		{"subfinder", "subfinder:a b", "subfinder"}, // no whitespace
+	}
+	for _, tt := range tests {
+		if got := sourceLabel(tt.collector, tt.claimed); got != tt.want {
+			t.Errorf("sourceLabel(%q, %q) = %q, want %q", tt.collector, tt.claimed, got, tt.want)
+		}
+	}
+}
+
 func TestRunIsolatesFailures(t *testing.T) {
 	boom := errors.New("upstream 502")
 	cs := []Collector{
