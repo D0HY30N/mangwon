@@ -27,9 +27,9 @@
   <a href="#cli-reference">CLI</a> &nbsp;·&nbsp;
   <a href="#scopeyaml">scope.yaml</a> &nbsp;·&nbsp;
   <a href="#dashboard-and-api">Dashboard</a> &nbsp;·&nbsp;
-  <a href="#burp-suite-extension">Burp extension</a> &nbsp;·&nbsp;
+  <a href="#burp-suite-extension">Burp</a> &nbsp;·&nbsp;
   <a href="#architecture">Architecture</a> &nbsp;·&nbsp;
-  <a href="#security-design">Security design</a>
+  <a href="#security-design">Security</a>
 </p>
 
 <p align="center">
