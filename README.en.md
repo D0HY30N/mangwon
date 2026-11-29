@@ -9,7 +9,7 @@
 <h1 align="center">mangwon</h1>
 
 <p align="center">
-  A Go tool that collects your external attack surface, probes only what is in scope, and tracks how it changes.
+  <b>A Go tool that collects your external attack surface, probes only what is in scope, and tracks how it changes.</b>
 </p>
 
 <p align="center">
@@ -17,99 +17,132 @@
   <img src="https://img.shields.io/github/go-mod/go-version/D0HY30N/mangwon?logo=go&label=go" alt="Go version">
   <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license">
   <img src="https://img.shields.io/badge/platforms-linux%20%7C%20macOS%20%7C%20windows-informational" alt="Platforms">
-  <img src="https://img.shields.io/badge/cgo-free-success" alt="No cgo">
   <img src="https://img.shields.io/badge/Burp%20Suite-Montoya%20extension-orange" alt="Burp Suite extension">
+</p>
+
+<p align="center">
+  <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
+  <a href="#screenshots">Screenshots</a> &nbsp;·&nbsp;
+  <a href="#installation">Install</a> &nbsp;·&nbsp;
+  <a href="#cli-reference">CLI</a> &nbsp;·&nbsp;
+  <a href="#scopeyaml">scope.yaml</a> &nbsp;·&nbsp;
+  <a href="#dashboard-and-api">Dashboard</a> &nbsp;·&nbsp;
+  <a href="#burp-suite-extension">Burp extension</a> &nbsp;·&nbsp;
+  <a href="#architecture">Architecture</a> &nbsp;·&nbsp;
+  <a href="#security-design">Security design</a>
 </p>
 
 <p align="center">
   <img src="docs/screenshots/scope.png" alt="mangwon dashboard, scope page">
 </p>
 
+## Overview
+
+mangwon (망원, 望遠, "looking far") works in three steps.
+
+1. **Collect**: hostnames come from Certificate Transparency logs (crt.sh) and subfinder. This step sends nothing to the targets.
+2. **Probe**: only names listed in `scope.yaml` are checked over DNS and HTTP. Names outside the scope are recorded and nothing more.
+3. **Compare**: each run is stored as a snapshot and compared with the previous one. This is where new services, hosts that went away, an admin page that switched from 403 to 200, or internal addresses published in public DNS show up.
+
+The stages that send requests accept only targets that passed two scope gates. HTTP requests go only to IP addresses those gates approved, and the socket address is checked once more right before connecting.
+
 > [!WARNING]
 > Use mangwon only on assets you own or have written permission to test. Unauthorized scanning may be illegal.
 > mangwon refuses to run unless `scope.yaml` contains `authorized: true`, and it sends no active requests outside the scope.
 
-mangwon (망원, 望遠, "looking far") collects hostnames from passive sources such as Certificate Transparency logs and subfinder, then checks only the names listed in `scope.yaml` over DNS and HTTP. Each run is stored as a snapshot and compared with the previous one, so you see what changed: new services, hosts that went away, an admin page that switched from 403 to 200, internal addresses published in public DNS.
-
-Collection and probing are separate. Collection only records names. The stages that send requests accept only targets that passed two scope gates; HTTP requests go only to IP addresses those gates approved, and the socket address is checked once more right before connecting.
-
-## Contents
-
-- [Features](#features)
-- [Quick start](#quick-start)
-- [Screenshots](#screenshots)
-- [Installation](#installation)
-- [CLI reference](#cli-reference)
-- [scope.yaml](#scopeyaml)
-- [Dashboard and API](#dashboard-and-api)
-- [Burp Suite extension](#burp-suite-extension)
-- [Architecture](#architecture)
-- [Security design](#security-design)
-- [Testing](#testing)
-- [Roadmap](#roadmap)
-- [Known limitations](#known-limitations)
-- [Contributing](#contributing) · [Reporting security issues](#reporting-security-issues) · [License](#license)
-
 ## Features
 
-| Feature | Description |
-|---|---|
-| Scope checks | Stages that send requests accept only the `scope.Target` and `scope.ResolvedTarget` types. HTTP requests are pinned to approved IPs, and `net.Dialer.Control` checks the address again right before connecting. Redirects are not followed and no proxy is used. |
-| Passive collection | crt.sh Certificate Transparency logs and [subfinder](https://github.com/projectdiscovery/subfinder), embedded as a Go library rather than run as a separate process, with a per-domain time limit. |
-| DNS and HTTP probing | A resolver built on [miekg/dns](https://github.com/miekg/dns) (resolver rotation, TCP retry, CNAME chain checks) and a prober built on `net/http`. Technologies are identified with [wappalyzergo](https://github.com/projectdiscovery/wappalyzergo); page titles in legacy encodings such as EUC-KR and TLS 1.0 servers are handled. |
-| Snapshot diffs | Results are stored in SQLite (a [pure-Go driver](https://gitlab.com/cznic/sqlite), no cgo). Diffs separate added, removed and changed assets and ignore rotating IPs and body length changes. |
-| Source failures | A snapshot in which a passive source failed is marked `degraded` and not used as a baseline. Assets that disappear only because their source failed are listed as "possibly false" removals instead of removals. |
-| Dashboard | `mangwon serve` runs a read-only dashboard and JSON API that only listen on localhost. English and Korean, light and dark themes. |
-| Burp Suite extension | Adds verified targets to Burp's scope and pins their hostnames to the IPs mangwon checked. Works in Community and Professional. |
-| Reports and automation | Markdown and JSON reports, and a `--fail-on-change` exit code for cron or CI. |
+- **Scope enforcement**: code that sends requests accepts only the `scope.Target` and `scope.ResolvedTarget` types, so leaving out a scope check does not compile. HTTP requests are pinned to approved IPs, and redirects and proxies are not used.
+- **Passive collection**: crt.sh and [subfinder](https://github.com/projectdiscovery/subfinder). subfinder is embedded as a Go library with a time limit per domain.
+- **DNS and HTTP probing**: a resolver built on [miekg/dns](https://github.com/miekg/dns) and a prober built on `net/http`. Technologies are identified with [wappalyzergo](https://github.com/projectdiscovery/wappalyzergo); EUC-KR titles and TLS 1.0 servers are handled.
+- **Snapshot diffs**: stored in SQLite (a [pure-Go driver](https://gitlab.com/cznic/sqlite), no cgo). Diffs separate added, removed and changed assets and ignore rotating IPs and body length changes.
+- **Source failures kept apart**: a snapshot in which a passive source failed is marked `degraded` and skipped as a baseline, and assets missing because of it are listed as "possibly false" removals.
+- **Local dashboard**: `mangwon serve` runs a read-only dashboard and JSON API. English and Korean, light and dark themes.
+- **Burp Suite extension**: adds verified targets to Burp's scope and pins their hostnames to the IPs mangwon checked. Works in Community and Professional.
+- **Automation**: Markdown and JSON reports, and a `--fail-on-change` exit code for cron or CI.
 
 ## Quick start
 
-To look at the dashboard first, use the demo dataset. It is fictional data built from `example.com` and documentation IP ranges, so nothing is scanned.
+**Try the dashboard with demo data.** The dataset is fictional, built from `example.com` and documentation IP ranges, so nothing is scanned.
 
 ```bash
 go install github.com/D0HY30N/mangwon/cmd/mangwon@latest
-mangwon demo                               # creates mangwon-demo.db
-mangwon serve --db mangwon-demo.db         # open the printed URL
+
+# creates mangwon-demo.db
+mangwon demo
+
+# open the printed URL in a browser
+mangwon serve --db mangwon-demo.db
 ```
 
-To scan your own assets, write a scope file and run `scan`.
+**Scan your own assets.** Write a scope file and run `scan`.
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/D0HY30N/mangwon/main/scope.example.yaml
 mv scope.example.yaml scope.yaml
-$EDITOR scope.yaml                         # add your domains, set authorized: true
+
+# add your domains and set authorized: true
+$EDITOR scope.yaml
+
 mangwon scan -s scope.yaml --out reports/
-mangwon serve                              # http://127.0.0.1:7878
+mangwon serve        # http://127.0.0.1:7878
 ```
 
-The next scan is compared with the previous one.
+**See what changed.** From the second scan on, results are compared with the previous run.
 
 ```bash
-mangwon scan -s scope.yaml --fail-on-change   # exit code 3 if something changed
+# exit code 3 if something changed
+mangwon scan -s scope.yaml --fail-on-change
+
 mangwon diff --scope example
 ```
 
 ## Screenshots
 
-| Overview | Snapshot diff |
-|---|---|
-| <img src="docs/screenshots/overview.png" alt="Overview of all scopes"> | <img src="docs/screenshots/snapshot.png" alt="Snapshot diff page"> |
-| Asset history | Dark theme |
-| <img src="docs/screenshots/asset.png" alt="Asset history timeline"> | <img src="docs/screenshots/scope-dark.png" alt="Dark theme"> |
+**Snapshot diff**: what was added, removed or changed since the last healthy scan.
+
+<img src="docs/screenshots/snapshot.png" alt="Snapshot diff page">
+
+**CLI**: the same diff in a terminal.
 
 <p align="center"><img src="docs/screenshots/cli.png" alt="mangwon snapshots and diff in a terminal" width="760"></p>
+
+<details>
+<summary><b>More screens</b>: overview, asset history, dark theme</summary>
+<br>
+
+**Overview of all scopes**
+
+<img src="docs/screenshots/overview.png" alt="Overview of all scopes">
+
+**Asset history**
+
+<img src="docs/screenshots/asset.png" alt="Asset history timeline">
+
+**Dark theme**
+
+<img src="docs/screenshots/scope-dark.png" alt="Dark theme">
+
+</details>
 
 <sub>All screenshots use the `mangwon demo` dataset.</sub>
 
 ## Installation
 
-| Method | Command |
-|---|---|
-| Go 1.26 or newer | `go install github.com/D0HY30N/mangwon/cmd/mangwon@latest` |
-| From source | `git clone https://github.com/D0HY30N/mangwon && cd mangwon && make build` → `./bin/mangwon` |
-| Cross-compile | `make cross` → `dist/mangwon-{linux,darwin,windows}-{amd64,arm64}` |
-| Burp extension (Java 17 or newer) | `make burp` → `burp/build/libs/mangwon-burp.jar` |
+With Go 1.26 or newer:
+
+```bash
+go install github.com/D0HY30N/mangwon/cmd/mangwon@latest
+```
+
+From source:
+
+```bash
+git clone https://github.com/D0HY30N/mangwon && cd mangwon
+make build      # ./bin/mangwon
+make cross      # dist/mangwon-{linux,darwin,windows}-{amd64,arm64}
+make burp       # burp/build/libs/mangwon-burp.jar (Java 17 or newer)
+```
 
 CI uploads the binaries and the extension jar as build artifacts on every push.
 
@@ -129,9 +162,7 @@ mangwon [global flags] <command> [flags]
 | [`demo`](#mangwon-demo) | Create a fictional database for trying the dashboard |
 | `version` | Print the version |
 
-**Global flags**
-
-| Flag | Default | Description |
+| Global flag | Default | Description |
 |---|---|---|
 | `--db` | `mangwon.db` | SQLite database file |
 | `--log-level` | `info` | `debug`, `info`, `warn` or `error` |
@@ -144,6 +175,12 @@ Exit codes: `0` success, `1` error, `3` changes found (`--fail-on-change`), `130
 ```bash
 mangwon scan -s scope.yaml [flags]
 ```
+
+When a scan finishes it prints how many names were found (in and out of scope), how many resolved or answered, which sources failed, and the changes since the baseline.
+
+<details>
+<summary><b>Flags</b></summary>
+<br>
 
 | Flag | Default | Description |
 |---|---|---|
@@ -160,7 +197,7 @@ mangwon scan -s scope.yaml [flags]
 | `--http-ports` | `https:443,http:80` | `scheme:port` pairs probed on each host |
 | `--http-timeout` | `10s` | HTTP timeout per request |
 
-When a scan finishes it prints how many names were found (in and out of scope), how many resolved or answered, which sources failed, and the changes since the baseline.
+</details>
 
 ### `mangwon diff`
 
@@ -170,6 +207,12 @@ mangwon diff --head 7 --base 3       # two specific snapshots
 mangwon diff --scope NAME --json | jq '.added[].value'
 ```
 
+Compared fields: scope membership, probe state, DNS records, and per URL the status code, `Location`, title, Server header and technologies. Body length and the connected IP change too often to be useful and are not compared.
+
+<details>
+<summary><b>Flags</b></summary>
+<br>
+
 | Flag | Description |
 |---|---|
 | `--scope` | Scope name. The latest completed snapshot is compared |
@@ -177,7 +220,7 @@ mangwon diff --scope NAME --json | jq '.added[].value'
 | `--json` | Print the result as JSON |
 | `--ignore-ip-changes` | Ignore A/AAAA changes |
 
-Compared fields: scope membership, probe state, DNS records, and per URL the status code, `Location`, title, Server header and technologies. Body length and the connected IP change too often to be useful and are not compared.
+</details>
 
 ### `mangwon report`
 
@@ -186,13 +229,19 @@ mangwon report --scope NAME > report.md
 mangwon report --snapshot 7 -f json -o report.json
 ```
 
+Values the scanned host controls, such as page titles and headers, are escaped in Markdown, so a title containing a link or HTML is shown as text. Long lists are shortened; the JSON report keeps everything.
+
+<details>
+<summary><b>Flags</b></summary>
+<br>
+
 | Flag | Description |
 |---|---|
 | `--scope`, `--snapshot` | Which snapshot to print (latest completed of a scope, or an ID) |
 | `-f, --format` | `md` (default) or `json` |
 | `-o, --output` | Write to a file |
 
-Values the scanned host controls, such as page titles and headers, are escaped in Markdown, so a title containing a link or HTML is shown as text. Long lists are shortened; the JSON report keeps everything.
+</details>
 
 ### `mangwon snapshots`
 
@@ -220,9 +269,16 @@ Writes eight fictional scans covering two weeks into a new database: staging and
 
 ### cron example
 
-```cron
-# Scan daily at 06:00 and mail the diff only when something changed (exit code 3).
-0 6 * * * cd /srv/mangwon && { mangwon scan -s scope.yaml --out reports/ --fail-on-change; [ $? -eq 3 ] && mangwon diff --scope example | mail -s "attack surface changed" sec@example.com; }
+Scan daily at 06:00 and mail the diff only when something changed (exit code 3).
+
+```bash
+#!/bin/sh
+# /srv/mangwon/daily.sh   crontab: 0 6 * * * /srv/mangwon/daily.sh
+cd /srv/mangwon || exit 1
+mangwon scan -s scope.yaml --out reports/ --fail-on-change
+if [ $? -eq 3 ]; then
+  mangwon diff --scope example | mail -s "attack surface changed" sec@example.com
+fi
 ```
 
 ## scope.yaml
@@ -269,6 +325,10 @@ curl -s -H "Authorization: Bearer $(cat mangwon.db.token)" http://127.0.0.1:7878
 
 The dashboard holds information about an organization's attack surface, so it is protected as follows.
 
+<details>
+<summary><b>How the dashboard is protected</b></summary>
+<br>
+
 | Threat | Mitigation |
 |---|---|
 | Access from the network | Binds only to loopback. Settings such as `--listen :7878` that would open every interface are refused |
@@ -278,6 +338,8 @@ The dashboard holds information about an organization's attack surface, so it is
 | CSRF | All endpoints are read-only GETs |
 | Slow clients | Read, write and idle timeouts |
 | Token file | Stored with mode 0600; refused if other users can read it |
+
+</details>
 
 ## Burp Suite extension
 

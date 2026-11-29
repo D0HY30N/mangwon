@@ -9,7 +9,7 @@
 <h1 align="center">mangwon (망원)</h1>
 
 <p align="center">
-  외부 공격 표면을 수집하고, 스코프 안에서만 확인하고, 변화를 추적하는 Go 도구
+  <b>외부 공격 표면을 수집하고, 스코프 안에서만 확인하고, 변화를 추적하는 Go 도구</b>
 </p>
 
 <p align="center">
@@ -17,99 +17,132 @@
   <img src="https://img.shields.io/github/go-mod/go-version/D0HY30N/mangwon?logo=go&label=go" alt="Go version">
   <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license">
   <img src="https://img.shields.io/badge/platforms-linux%20%7C%20macOS%20%7C%20windows-informational" alt="Platforms">
-  <img src="https://img.shields.io/badge/cgo-free-success" alt="No cgo">
   <img src="https://img.shields.io/badge/Burp%20Suite-Montoya%20extension-orange" alt="Burp Suite extension">
+</p>
+
+<p align="center">
+  <a href="#빠른-시작">빠른 시작</a> &nbsp;·&nbsp;
+  <a href="#스크린샷">스크린샷</a> &nbsp;·&nbsp;
+  <a href="#설치">설치</a> &nbsp;·&nbsp;
+  <a href="#cli-사용법">CLI</a> &nbsp;·&nbsp;
+  <a href="#scopeyaml">scope.yaml</a> &nbsp;·&nbsp;
+  <a href="#대시보드와-api">대시보드</a> &nbsp;·&nbsp;
+  <a href="#burp-suite-확장">Burp 확장</a> &nbsp;·&nbsp;
+  <a href="#구조">구조</a> &nbsp;·&nbsp;
+  <a href="#보안-설계">보안 설계</a>
 </p>
 
 <p align="center">
   <img src="docs/screenshots/scope-ko.png" alt="mangwon 대시보드 스코프 화면">
 </p>
 
+## 소개
+
+mangwon(망원, 望遠)은 세 단계로 동작합니다.
+
+1. **수집**: 인증서 투명성 로그(crt.sh)와 subfinder에서 호스트명을 모읍니다. 이 단계는 대상 서버에 요청을 보내지 않습니다.
+2. **확인**: `scope.yaml`에 들어 있는 이름만 DNS와 HTTP로 확인합니다. 스코프 밖 이름은 기록만 합니다.
+3. **비교**: 결과를 스냅샷으로 저장하고 직전 스캔과 비교합니다. 새로 생긴 서비스, 사라진 호스트, 403에서 200으로 바뀐 관리자 페이지, 공개 DNS에 등록된 내부 주소 같은 변화가 여기서 드러납니다.
+
+요청을 보내는 단계는 스코프 게이트 두 개를 통과한 대상만 받습니다. HTTP 요청은 게이트가 승인한 IP로만 나가고, 접속 직전에 소켓 주소를 한 번 더 검사합니다.
+
 > [!WARNING]
 > 본인 소유이거나 서면으로 테스트 허가를 받은 자산에만 사용하세요. 허가 없는 스캔은 불법일 수 있습니다.
 > mangwon은 `scope.yaml`에 `authorized: true`가 없으면 실행되지 않고, 스코프 밖으로는 능동 요청을 보내지 않습니다.
 
-mangwon(망원, 望遠)은 인증서 투명성 로그와 subfinder 같은 수동 소스에서 호스트명을 모은 뒤, `scope.yaml`에 들어 있는 대상만 DNS와 HTTP로 확인합니다. 결과는 실행할 때마다 스냅샷으로 저장하고, 직전 스캔과 비교해서 새로 생긴 서비스, 사라진 호스트, 403이던 관리자 페이지가 200을 돌려주기 시작한 경우, 공개 DNS에 등록된 내부 주소 같은 변화를 보여줍니다.
-
-수집과 확인은 분리되어 있습니다. 수집 단계는 찾은 이름을 기록만 하고, 실제로 요청을 보내는 단계는 두 개의 스코프 게이트를 통과한 대상만 받습니다. HTTP 요청은 게이트가 승인한 IP로만 나가고, 접속 직전에 소켓 주소를 한 번 더 검사합니다.
-
-## 목차
-
-- [기능](#기능)
-- [빠른 시작](#빠른-시작)
-- [스크린샷](#스크린샷)
-- [설치](#설치)
-- [CLI 사용법](#cli-사용법)
-- [scope.yaml](#scopeyaml)
-- [대시보드와 API](#대시보드와-api)
-- [Burp Suite 확장](#burp-suite-확장)
-- [구조](#구조)
-- [보안 설계](#보안-설계)
-- [테스트](#테스트)
-- [로드맵](#로드맵)
-- [알려진 한계](#알려진-한계)
-- [기여](#기여) · [보안 문제 제보](#보안-문제-제보) · [라이선스](#라이선스)
-
 ## 기능
 
-| 기능 | 설명 |
-|---|---|
-| 스코프 검사 | 요청을 보내는 단계는 `scope.Target`, `scope.ResolvedTarget` 타입만 받습니다. HTTP 요청은 승인된 IP로 고정되고, `net.Dialer.Control`이 접속 직전 주소를 다시 확인합니다. 리다이렉트는 따라가지 않고 프록시도 쓰지 않습니다. |
-| 수동 수집 | crt.sh 인증서 투명성 로그와 [subfinder](https://github.com/projectdiscovery/subfinder)를 씁니다. subfinder는 외부 프로세스가 아니라 Go 라이브러리로 붙였고, 도메인당 시간 제한을 둡니다. |
-| DNS·HTTP 확인 | [miekg/dns](https://github.com/miekg/dns) 기반 리졸버(리졸버 순환, TCP 재질의, CNAME 체인 검사)와 `net/http` 기반 프로버를 직접 구현했습니다. 기술스택은 [wappalyzergo](https://github.com/projectdiscovery/wappalyzergo)로 식별하고, EUC-KR 페이지 타이틀과 TLS 1.0 서버도 처리합니다. |
-| 스냅샷 비교 | 실행 결과를 SQLite에 저장합니다([순수 Go 드라이버](https://gitlab.com/cznic/sqlite)라 cgo가 필요 없습니다). 추가·삭제·변경을 구분하고, IP 순환이나 본문 길이 변화는 무시합니다. |
-| 소스 장애 처리 | 수동 소스가 실패한 스냅샷은 `degraded`로 표시하고 비교 기준선으로 쓰지 않습니다. 그 소스에서만 나왔던 자산이 빠지면 "삭제"가 아니라 "오탐 가능"으로 따로 표시합니다. |
-| 대시보드 | `mangwon serve`로 로컬에서만 열리는 읽기 전용 대시보드와 JSON API를 띄웁니다. 한국어·영어, 라이트·다크 모드를 지원합니다. |
-| Burp Suite 확장 | 검증된 대상을 Burp 스코프에 넣고 호스트명을 mangwon이 확인한 IP로 고정합니다. Community와 Professional 모두에서 동작합니다. |
-| 리포트·자동화 | Markdown·JSON 리포트를 만들고, `--fail-on-change` 종료 코드로 cron이나 CI에 연결할 수 있습니다. |
+- **스코프 강제**: 요청을 보내는 코드는 `scope.Target`, `scope.ResolvedTarget` 타입만 받기 때문에 스코프 검사를 빠뜨리면 컴파일되지 않습니다. HTTP 요청은 승인된 IP로 고정하고, 리다이렉트와 프록시는 쓰지 않습니다.
+- **수동 수집**: crt.sh와 [subfinder](https://github.com/projectdiscovery/subfinder)를 씁니다. subfinder는 Go 라이브러리로 내장했고 도메인당 시간 제한을 둡니다.
+- **DNS·HTTP 확인**: [miekg/dns](https://github.com/miekg/dns) 기반 리졸버와 `net/http` 기반 프로버를 직접 구현했습니다. 기술스택은 [wappalyzergo](https://github.com/projectdiscovery/wappalyzergo)로 식별하고, EUC-KR 타이틀과 TLS 1.0 서버도 처리합니다.
+- **스냅샷 비교**: SQLite에 저장하고([순수 Go 드라이버](https://gitlab.com/cznic/sqlite)라 cgo가 필요 없습니다) 추가·삭제·변경을 구분합니다. IP 순환이나 본문 길이 변화는 무시합니다.
+- **소스 장애 구분**: 수동 소스가 실패한 스냅샷은 `degraded`로 표시해 기준선에서 빼고, 그 때문에 사라진 자산은 "오탐 가능"으로 따로 보여줍니다.
+- **로컬 대시보드**: `mangwon serve`로 읽기 전용 대시보드와 JSON API를 띄웁니다. 한국어·영어, 라이트·다크 모드를 지원합니다.
+- **Burp Suite 확장**: 검증된 대상을 Burp 스코프에 넣고 호스트명을 mangwon이 확인한 IP로 고정합니다. Community와 Professional 모두에서 동작합니다.
+- **자동화**: Markdown·JSON 리포트를 만들고, `--fail-on-change` 종료 코드로 cron이나 CI에 연결할 수 있습니다.
 
 ## 빠른 시작
 
-데모 데이터로 대시보드부터 보려면 아래 세 줄이면 됩니다. 데모는 `example.com`과 문서용 IP 대역으로 만든 가상 데이터라 실제로는 아무것도 스캔하지 않습니다.
+**데모 데이터로 대시보드 보기.** `example.com`과 문서용 IP 대역으로 만든 가상 데이터라 실제로는 아무것도 스캔하지 않습니다.
 
 ```bash
 go install github.com/D0HY30N/mangwon/cmd/mangwon@latest
-mangwon demo                               # mangwon-demo.db 생성
-mangwon serve --db mangwon-demo.db         # 출력된 URL을 브라우저로 엽니다
+
+# mangwon-demo.db 생성
+mangwon demo
+
+# 출력된 URL을 브라우저로 엽니다
+mangwon serve --db mangwon-demo.db
 ```
 
-내 자산을 스캔하려면 스코프 파일을 만들고 `scan`을 실행합니다.
+**내 자산 스캔하기.** 스코프 파일을 만들고 `scan`을 실행합니다.
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/D0HY30N/mangwon/main/scope.example.yaml
 mv scope.example.yaml scope.yaml
-$EDITOR scope.yaml                         # 도메인을 적고 authorized: true로 바꿉니다
+
+# 도메인을 적고 authorized: true로 바꿉니다
+$EDITOR scope.yaml
+
 mangwon scan -s scope.yaml --out reports/
-mangwon serve                              # http://127.0.0.1:7878
+mangwon serve        # http://127.0.0.1:7878
 ```
 
-다음에 다시 스캔하면 직전 결과와 비교합니다.
+**변화 확인하기.** 다음 스캔부터는 직전 결과와 비교합니다.
 
 ```bash
-mangwon scan -s scope.yaml --fail-on-change   # 변화가 있으면 종료 코드 3
+# 변화가 있으면 종료 코드 3
+mangwon scan -s scope.yaml --fail-on-change
+
 mangwon diff --scope example
 ```
 
 ## 스크린샷
 
-| 개요 | 스냅샷 비교 |
-|---|---|
-| <img src="docs/screenshots/overview.png" alt="전체 스코프 개요"> | <img src="docs/screenshots/snapshot-ko.png" alt="스냅샷 비교 화면"> |
-| 자산 이력 | 다크 모드 |
-| <img src="docs/screenshots/asset.png" alt="자산 이력 타임라인"> | <img src="docs/screenshots/scope-dark.png" alt="다크 모드"> |
+**스냅샷 비교**: 직전 정상 스캔과 비교해서 추가·삭제·변경된 자산을 보여줍니다.
+
+<img src="docs/screenshots/snapshot-ko.png" alt="스냅샷 비교 화면">
+
+**CLI**: 같은 비교 결과를 터미널에서도 볼 수 있습니다.
 
 <p align="center"><img src="docs/screenshots/cli.png" alt="터미널에서 실행한 mangwon snapshots, diff" width="760"></p>
+
+<details>
+<summary><b>화면 더 보기</b>: 전체 개요, 자산 이력, 다크 모드</summary>
+<br>
+
+**전체 스코프 개요**
+
+<img src="docs/screenshots/overview.png" alt="전체 스코프 개요">
+
+**자산 이력**
+
+<img src="docs/screenshots/asset.png" alt="자산 이력 타임라인">
+
+**다크 모드**
+
+<img src="docs/screenshots/scope-dark.png" alt="다크 모드">
+
+</details>
 
 <sub>스크린샷은 모두 `mangwon demo` 데이터입니다.</sub>
 
 ## 설치
 
-| 방법 | 명령 |
-|---|---|
-| Go 1.26 이상 | `go install github.com/D0HY30N/mangwon/cmd/mangwon@latest` |
-| 소스 빌드 | `git clone https://github.com/D0HY30N/mangwon && cd mangwon && make build` → `./bin/mangwon` |
-| 크로스 컴파일 | `make cross` → `dist/mangwon-{linux,darwin,windows}-{amd64,arm64}` |
-| Burp 확장 (Java 17 이상) | `make burp` → `burp/build/libs/mangwon-burp.jar` |
+Go 1.26 이상이 있으면 바로 설치할 수 있습니다.
+
+```bash
+go install github.com/D0HY30N/mangwon/cmd/mangwon@latest
+```
+
+소스에서 빌드할 때:
+
+```bash
+git clone https://github.com/D0HY30N/mangwon && cd mangwon
+make build      # ./bin/mangwon
+make cross      # dist/mangwon-{linux,darwin,windows}-{amd64,arm64}
+make burp       # burp/build/libs/mangwon-burp.jar (Java 17 이상)
+```
 
 푸시할 때마다 CI가 바이너리와 확장 jar를 빌드 산출물로 올립니다.
 
@@ -129,9 +162,7 @@ mangwon [전역 옵션] <명령> [옵션]
 | [`demo`](#mangwon-demo) | 체험용 가상 데이터베이스 생성 |
 | `version` | 버전 출력 |
 
-**전역 옵션**
-
-| 옵션 | 기본값 | 설명 |
+| 전역 옵션 | 기본값 | 설명 |
 |---|---|---|
 | `--db` | `mangwon.db` | SQLite 데이터베이스 파일 |
 | `--log-level` | `info` | `debug`, `info`, `warn`, `error` |
@@ -144,6 +175,12 @@ mangwon [전역 옵션] <명령> [옵션]
 ```bash
 mangwon scan -s scope.yaml [옵션]
 ```
+
+스캔이 끝나면 찾은 이름 수(스코프 안·밖), 해석되거나 응답한 수, 실패한 소스, 기준선 대비 변화를 출력합니다.
+
+<details>
+<summary><b>옵션</b></summary>
+<br>
 
 | 옵션 | 기본값 | 설명 |
 |---|---|---|
@@ -160,7 +197,7 @@ mangwon scan -s scope.yaml [옵션]
 | `--http-ports` | `https:443,http:80` | 호스트마다 확인할 `scheme:port` |
 | `--http-timeout` | `10s` | 요청당 HTTP 타임아웃 |
 
-스캔이 끝나면 찾은 이름 수(스코프 안·밖), 해석되거나 응답한 수, 실패한 소스, 기준선 대비 변화를 출력합니다.
+</details>
 
 ### `mangwon diff`
 
@@ -170,6 +207,12 @@ mangwon diff --head 7 --base 3       # 두 스냅샷을 직접 지정
 mangwon diff --scope NAME --json | jq '.added[].value'
 ```
 
+비교하는 항목은 스코프 포함 여부, 확인 상태, DNS 레코드, URL별 상태 코드·`Location`·타이틀·Server 헤더·기술스택입니다. 본문 길이와 실제 접속 IP는 자주 바뀌어서 비교하지 않습니다.
+
+<details>
+<summary><b>옵션</b></summary>
+<br>
+
 | 옵션 | 설명 |
 |---|---|
 | `--scope` | 스코프 이름. 가장 최근에 완료된 스냅샷을 비교 대상으로 씁니다 |
@@ -177,7 +220,7 @@ mangwon diff --scope NAME --json | jq '.added[].value'
 | `--json` | 결과를 JSON으로 출력 |
 | `--ignore-ip-changes` | A/AAAA 변화 무시 |
 
-비교하는 항목은 스코프 포함 여부, 확인 상태, DNS 레코드, URL별 상태 코드·`Location`·타이틀·Server 헤더·기술스택입니다. 본문 길이와 실제 접속 IP는 자주 바뀌어서 비교하지 않습니다.
+</details>
 
 ### `mangwon report`
 
@@ -186,13 +229,19 @@ mangwon report --scope NAME > report.md
 mangwon report --snapshot 7 -f json -o report.json
 ```
 
+페이지 타이틀이나 헤더처럼 스캔 대상이 정하는 값은 Markdown에서 이스케이프합니다. 타이틀에 링크나 HTML을 넣어도 리포트에 그대로 반영되지 않습니다. 긴 목록은 잘라서 보여주고 JSON에는 모두 남깁니다.
+
+<details>
+<summary><b>옵션</b></summary>
+<br>
+
 | 옵션 | 설명 |
 |---|---|
 | `--scope`, `--snapshot` | 출력할 스냅샷 (스코프의 최신 완료 스냅샷 또는 ID) |
 | `-f, --format` | `md`(기본) 또는 `json` |
 | `-o, --output` | 파일로 저장 |
 
-페이지 타이틀이나 헤더처럼 스캔 대상이 정하는 값은 Markdown에서 이스케이프합니다. 타이틀에 링크나 HTML을 넣어도 리포트에 그대로 반영되지 않습니다. 긴 목록은 잘라서 보여주고 JSON에는 모두 남깁니다.
+</details>
 
 ### `mangwon snapshots`
 
@@ -220,9 +269,16 @@ mangwon demo [--db mangwon-demo.db]
 
 ### cron 예시
 
-```cron
-# 매일 06:00에 스캔하고, 변화가 있을 때(종료 코드 3)만 diff를 메일로 보냅니다.
-0 6 * * * cd /srv/mangwon && { mangwon scan -s scope.yaml --out reports/ --fail-on-change; [ $? -eq 3 ] && mangwon diff --scope example | mail -s "attack surface changed" sec@example.com; }
+매일 06:00에 스캔하고, 변화가 있을 때(종료 코드 3)만 diff를 메일로 보냅니다.
+
+```bash
+#!/bin/sh
+# /srv/mangwon/daily.sh   crontab: 0 6 * * * /srv/mangwon/daily.sh
+cd /srv/mangwon || exit 1
+mangwon scan -s scope.yaml --out reports/ --fail-on-change
+if [ $? -eq 3 ]; then
+  mangwon diff --scope example | mail -s "attack surface changed" sec@example.com
+fi
 ```
 
 ## scope.yaml
@@ -269,6 +325,10 @@ curl -s -H "Authorization: Bearer $(cat mangwon.db.token)" http://127.0.0.1:7878
 
 대시보드에는 특정 조직의 공격 표면 정보가 모여 있어서, 다음과 같이 보호합니다.
 
+<details>
+<summary><b>대시보드 보호 방식</b></summary>
+<br>
+
 | 위협 | 대응 |
 |---|---|
 | 네트워크에서 접속 | 루프백 주소에만 바인딩합니다. `--listen :7878`처럼 모든 인터페이스를 여는 설정은 거부합니다 |
@@ -278,6 +338,8 @@ curl -s -H "Authorization: Bearer $(cat mangwon.db.token)" http://127.0.0.1:7878
 | CSRF | 모든 엔드포인트가 읽기 전용 GET입니다 |
 | 느린 클라이언트 | 읽기·쓰기·유휴 타임아웃을 둡니다 |
 | 토큰 파일 | 권한 0600으로 저장하고, 다른 사용자가 읽을 수 있으면 실행하지 않습니다 |
+
+</details>
 
 ## Burp Suite 확장
 
