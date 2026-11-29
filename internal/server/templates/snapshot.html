@@ -1,36 +1,46 @@
 {{define "content"}}
 {{with .Doc}}
-<div class="head">
-  <h1>Snapshot #{{.Snapshot.ID}}</h1>
-  <a class="btn" href="/api/v1/snapshots/{{.Snapshot.ID}}" download="mangwon-snapshot-{{.Snapshot.ID}}.json">JSON</a>
+<div class="page-head">
+  <div>
+    <h1>Snapshot #{{.Snapshot.ID}}</h1>
+    <p class="sub">Scope <a href="/scopes/{{.Snapshot.ScopeName}}">{{.Snapshot.ScopeName}}</a> · {{ts .Snapshot.StartedAt}} · took {{dur .Snapshot}} ·
+      <span class="badge {{.Snapshot.Status}}">{{.Snapshot.Status}}</span>{{if .Snapshot.Degraded}} <span class="badge warn">degraded</span>{{end}}</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="/api/v1/snapshots/{{.Snapshot.ID}}" download="mangwon-snapshot-{{.Snapshot.ID}}.json">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9m0 0l-3.5-3.5M10 12l3.5-3.5M4 15h12"/></svg>JSON report</a>
+  </div>
 </div>
-<p class="meta">Scope <a href="/scopes/{{.Snapshot.ScopeName}}">{{.Snapshot.ScopeName}}</a> · {{ts .Snapshot.StartedAt}} · {{dur .Snapshot}} ·
-  <span class="badge {{.Snapshot.Status}}">{{.Snapshot.Status}}</span>{{if .Snapshot.Degraded}} <span class="badge warn">degraded</span>{{end}}</p>
 {{end}}
 
 {{if .Older}}
-<p class="compare">Compare with:
+<div class="compare">
+  <span class="muted">Compare with</span>
   {{$id := .Doc.Snapshot.ID}}
-  {{range .Older}}<a href="/snapshots/{{$id}}?base={{.ID}}">#{{.ID}}</a>{{if .Degraded}} <span class="badge warn small">degraded</span>{{end}} {{end}}
-  <a href="/snapshots/{{$id}}">(automatic)</a>
-</p>
+  <a class="chip{{if not .Doc.Diff.Base}} active{{end}}" href="/snapshots/{{$id}}">automatic</a>
+  {{range .Older}}<a class="chip" href="/snapshots/{{$id}}?base={{.ID}}">#{{.ID}}{{if .Degraded}} <span class="badge warn small">degraded</span>{{end}}</a>{{end}}
+</div>
 {{end}}
 
+<div class="grid-main">
+{{template "changes" .Doc.Diff}}
+{{template "attention" dict "Items" .Attention "Scope" .Doc.Snapshot.ScopeName}}
+</div>
+
 {{with .Doc}}
-{{template "changes" .Diff}}
 {{template "web" .}}
 {{template "hosts" .}}
-<section>
-  <h2>Sources</h2>
+<section class="panel">
+  <div class="panel-head"><h2>Sources</h2></div>
   {{with .Collectors}}
   <table class="data">
     <thead><tr><th>Source</th><th>Domain</th><th class="num">Found</th><th class="num">Time</th><th>Status</th></tr></thead>
     <tbody>{{range .}}<tr>
-      <td><code>{{.Collector}}</code></td><td><code>{{.Domain}}</code></td><td class="num">{{.Found}}</td><td class="num">{{.Elapsed}}</td>
-      <td>{{if .Error}}<span class="badge warn">failed</span> <span class="muted">{{.Error}}</span>{{else}}ok{{end}}</td>
+      <td class="mono">{{.Collector}}</td><td class="mono">{{.Domain}}</td><td class="num">{{.Found}}</td><td class="num">{{.Elapsed}}</td>
+      <td>{{if .Error}}<span class="badge failed">failed</span> <span class="muted small">{{.Error}}</span>{{else}}<span class="badge ok">ok</span>{{end}}</td>
     </tr>{{end}}</tbody>
   </table>
-  {{else}}<p class="muted">No passive sources ran.</p>{{end}}
+  {{else}}<p class="empty-inline">No passive sources ran.</p>{{end}}
 </section>
 {{end}}
 {{end}}

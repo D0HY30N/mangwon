@@ -1,47 +1,78 @@
 {{define "content"}}
-<div class="head">
-  <h1>{{.Scope}}</h1>
-  {{if .Doc}}<a class="btn" href="/api/v1/scopes/{{.Scope}}/burp" download="mangwon-{{.Scope}}-burp.json">Burp export (JSON)</a>{{end}}
+<div class="page-head">
+  <div>
+    <h1>{{.Scope}}</h1>
+    {{with .Doc}}<p class="sub">Latest completed snapshot <a href="/snapshots/{{.Snapshot.ID}}">#{{.Snapshot.ID}}</a> · {{ts .Snapshot.StartedAt}} · took {{dur .Snapshot}}{{if .Snapshot.Degraded}} · <span class="badge warn">degraded</span>{{end}}</p>{{end}}
+  </div>
+  {{if .Doc}}
+  <div class="actions">
+    <a class="btn" href="/api/v1/snapshots/{{.Doc.Snapshot.ID}}" download="mangwon-{{.Scope}}-{{.Doc.Snapshot.ID}}.json">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9m0 0l-3.5-3.5M10 12l3.5-3.5M4 15h12"/></svg>JSON report</a>
+    <a class="btn primary" href="/api/v1/scopes/{{.Scope}}/burp" download="mangwon-{{.Scope}}-burp.json">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9m0 0l-3.5-3.5M10 12l3.5-3.5M4 15h12"/></svg>Burp export</a>
+  </div>
+  {{end}}
 </div>
 
-{{with .Doc}}
-<p class="meta">Latest completed snapshot <a href="/snapshots/{{.Snapshot.ID}}">#{{.Snapshot.ID}}</a> · {{ts .Snapshot.StartedAt}} · {{dur .Snapshot}}{{if .Snapshot.Degraded}} · <span class="badge warn">degraded</span>{{end}}</p>
-<section class="cards">
-  <div class="card"><span>In scope</span><b>{{.Summary.InScope}}</b></div>
-  <div class="card"><span>Alive</span><b>{{.Summary.Alive}}</b></div>
-  <div class="card"><span>Web services</span><b>{{.Summary.WebServices}}</b></div>
-  <div class="card"><span>Refused by IP policy</span><b>{{.Summary.IPBlocked}}</b></div>
-  <div class="card"><span>Out of scope</span><b>{{.Summary.OutOfScope}}</b></div>
-</section>
+{{with .KPIs}}
+<div class="kpis">
+  {{range .}}
+  <div class="kpi">
+    <span class="kpi-label">{{.Label}}</span>
+    <div class="kpi-row"><b>{{.Value}}</b>{{if .Shown}}<span class="delta {{.DeltaClass}}">{{.DeltaText}}</span>{{end}}</div>
+    <div class="kpi-spark">{{.Spark}}</div>
+    <span class="kpi-hint">{{.Hint}}</span>
+  </div>
+  {{end}}
+</div>
 {{end}}
 
-{{with .Chart}}
-<section>
-  <h2>Trend</h2>
-  <p class="legend"><span class="key s1"></span>In scope <span class="key s2"></span>Alive <span class="key s3"></span>Web services</p>
-  {{.}}
-</section>
-{{end}}
+{{if .Doc}}
+<div class="grid-main">
+  <section class="panel">
+    <div class="panel-head"><h2>Trend</h2>
+      <p class="legend"><span class="key s1"></span>In scope <span class="key s2"></span>Alive <span class="key s3"></span>Web services</p></div>
+    {{.Chart}}
+  </section>
+  <section class="panel">
+    <div class="panel-head"><h2>Assets by state</h2></div>
+    <div class="donut-wrap">
+      {{.Donut}}
+      <ul class="legend-list">
+        {{range .Segments}}<li><span class="key {{.Class}}"></span>{{.Label}}<b>{{.Value}}</b></li>{{end}}
+      </ul>
+    </div>
+  </section>
+</div>
+
+<div class="grid-main">
+  {{template "attention" dict "Items" .Attention "Scope" .Scope}}
+  <section class="panel">
+    <div class="panel-head"><h2>Top technologies</h2></div>
+    {{with .Bars}}{{.}}{{else}}<p class="empty-inline">No fingerprints yet.</p>{{end}}
+  </section>
+</div>
 
 {{with .Doc}}
 {{template "changes" .Diff}}
 {{template "web" .}}
 {{template "hosts" .}}
+{{end}}
 {{else}}
-<p class="empty">No completed snapshot yet for this scope.</p>
+<div class="empty"><h2>No completed snapshot yet</h2><p>Scans that were interrupted or are still running are listed below.</p></div>
 {{end}}
 
-<section>
-  <h2>Snapshots</h2>
+<section class="panel">
+  <div class="panel-head"><h2>Snapshots</h2></div>
   <table class="data">
     <thead><tr><th>ID</th><th>Status</th><th>Sources</th><th>Started</th><th>Duration</th><th>Scope hash</th></tr></thead>
     <tbody>{{range .Snapshots}}<tr>
       <td><a href="/snapshots/{{.ID}}">#{{.ID}}</a></td>
       <td><span class="badge {{.Status}}">{{.Status}}</span></td>
-      <td>{{if .Degraded}}<span class="badge warn">degraded</span>{{else}}ok{{end}}</td>
+      <td>{{if .Degraded}}<span class="badge warn">degraded</span>{{else}}<span class="badge ok">healthy</span>{{end}}</td>
       <td>{{ts .StartedAt}}</td>
       <td>{{dur .}}</td>
-      <td><code>{{short .ScopeHash}}</code></td>
+      <td class="mono muted">{{short .ScopeHash}}</td>
     </tr>{{end}}</tbody>
   </table>
 </section>

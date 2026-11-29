@@ -15,6 +15,7 @@ import (
 	"github.com/D0HY30N/mangwon/internal/model"
 	"github.com/D0HY30N/mangwon/internal/report"
 	"github.com/D0HY30N/mangwon/internal/store"
+	"github.com/D0HY30N/mangwon/internal/version"
 )
 
 // Templates and assets are compiled into the binary.
@@ -93,6 +94,25 @@ var funcs = template.FuncMap{
 		return d.CNAME
 	},
 	"web":    webRows,
+	"status": statusClass,
+	"total":  total,
+	// lower is used for CSS class names derived from enum values.
+	"lower": strings.ToLower,
+	// dict bundles values for a shared block: {{template "x" dict "A" 1 "B" 2}}.
+	"dict": func(kv ...any) (map[string]any, error) {
+		if len(kv)%2 != 0 {
+			return nil, errors.New("dict: odd number of arguments")
+		}
+		m := make(map[string]any, len(kv)/2)
+		for i := 0; i < len(kv); i += 2 {
+			k, ok := kv[i].(string)
+			if !ok {
+				return nil, errors.New("dict: keys must be strings")
+			}
+			m[k] = kv[i+1]
+		}
+		return m, nil
+	},
 	"filter": filterStates,
 	"first": func(n int, obs []model.Observation) []model.Observation {
 		return obs[:min(n, len(obs))]
@@ -164,7 +184,10 @@ func (p *pages) render(w http.ResponseWriter, status int, name string, data any)
 }
 
 func (p *pages) renderError(w http.ResponseWriter, status int, title, msg string) {
-	_ = p.render(w, status, "error", map[string]any{"Title": title, "Message": msg, "Status": status})
+	// Error pages skip the sidebar's scope list (the store may be the
+	// problem) but must still provide every key the layout reads.
+	_ = p.render(w, status, "error", map[string]any{"Title": title, "Message": msg, "Status": status,
+		"Active": "", "NavScopes": []string(nil), "Version": version.Version})
 }
 
 func (s *server) pageError(w http.ResponseWriter, err error) {
@@ -206,27 +229,57 @@ func filterStates(obs []model.Observation, states ...string) []model.Observation
 
 // ---- handlers ------------------------------------------------------------
 
-type indexRow struct {
-	ScopeSummary
-	Spark template.HTML
-}
-
-func (s *server) indexPage(w http.ResponseWriter, r *http.Request) {
-	sums, err := s.scopeSummaries(r)
+// page renders a page with the data every page needs: the scope list for
+// the sidebar and which scope is active.
+func (s *server) page(w http.ResponseWriter, r *http.Request, name, active string, data map[string]any) {
+	scopes, err := s.cfg.Store.Scopes(r.Context())
 	if err != nil {
 		s.pageError(w, err)
 		return
 	}
-	rows := make([]indexRow, 0, len(sums))
-	for _, sum := range sums {
-		trend, err := s.cfg.Store.Trend(r.Context(), sum.Name, 30)
+	data["NavScopes"] = scopes
+	data["Active"] = active
+	data["Version"] = version.Version
+	s.logRender(s.pages.render(w, http.StatusOK, name, data))
+}
+
+// ScopeCard is one scope on the overview page.
+type ScopeCard struct {
+	Name                    string
+	Latest                  *store.SnapshotCounts
+	Spark                   template.HTML
+	Added, Removed, Changed int
+}
+
+func (s *server) indexPage(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	names, err := s.cfg.Store.Scopes(ctx)
+	if err != nil {
+		s.pageError(w, err)
+		return
+	}
+	var cards []ScopeCard
+	totals := map[string]int{}
+	for _, n := range names {
+		trend, err := s.cfg.Store.Trend(ctx, n, 30)
 		if err != nil {
 			s.pageError(w, err)
 			return
 		}
-		rows = append(rows, indexRow{ScopeSummary: sum, Spark: sparkline(inScopeSeries(trend))})
+		card := ScopeCard{Name: n, Spark: sparkline(series(trend, func(c store.SnapshotCounts) int { return c.InScope }), "s1")}
+		if len(trend) > 0 {
+			card.Latest = &trend[0]
+			if d, err := diff.Load(ctx, s.cfg.Store, 0, trend[0].Snapshot.ID, diff.Options{}); err == nil {
+				card.Added, card.Removed, card.Changed = changeCounts(d)
+			}
+			totals["InScope"] += trend[0].InScope
+			totals["Web"] += trend[0].WebServices
+			totals["Leaks"] += trend[0].IPBlocked
+			totals["Changes"] += card.Added + card.Removed + card.Changed
+		}
+		cards = append(cards, card)
 	}
-	s.logRender(s.pages.render(w, http.StatusOK, "index", map[string]any{"Title": "Scopes", "Rows": rows}))
+	s.page(w, r, "index", "", map[string]any{"Title": "Overview", "Cards": cards, "Totals": totals, "ScopeCount": len(names)})
 }
 
 func (s *server) scopePage(w http.ResponseWriter, r *http.Request) {
@@ -260,10 +313,16 @@ func (s *server) scopePage(w http.ResponseWriter, r *http.Request) {
 			s.pageError(w, err)
 			return
 		}
+		segs := donutSegments(doc.Summary)
 		data["Doc"] = doc
+		data["KPIs"] = kpis(doc, trend)
 		data["Chart"] = trendChart(trend)
+		data["Donut"] = donut(segs)
+		data["Segments"] = segs
+		data["Bars"] = bars(doc.Summary.TopTech, 8)
+		data["Attention"] = attention(doc)
 	}
-	s.logRender(s.pages.render(w, http.StatusOK, "scope", data))
+	s.page(w, r, "scope", name, data)
 }
 
 func (s *server) snapshotPage(w http.ResponseWriter, r *http.Request) {
@@ -296,9 +355,9 @@ func (s *server) snapshotPage(w http.ResponseWriter, r *http.Request) {
 			older = append(older, sn)
 		}
 	}
-	s.logRender(s.pages.render(w, http.StatusOK, "snapshot", map[string]any{
-		"Title": "Snapshot #" + r.PathValue("id"), "Doc": doc, "Older": older,
-	}))
+	s.page(w, r, "snapshot", doc.Snapshot.ScopeName, map[string]any{
+		"Title": "Snapshot #" + r.PathValue("id"), "Doc": doc, "Older": older, "Attention": attention(doc),
+	})
 }
 
 type assetRow struct {
@@ -337,10 +396,11 @@ func (s *server) assetPage(w http.ResponseWriter, r *http.Request) {
 		h, seen := byID[sn.ID]
 		rows = append(rows, assetRow{Snapshot: sn, Seen: seen, Obs: h.Observation})
 	}
-	s.logRender(s.pages.render(w, http.StatusOK, "asset", map[string]any{
+	s.page(w, r, "asset", name, map[string]any{
 		"Title": value, "Scope": name, "Value": value, "Rows": rows,
 		"FirstSeen": hist[0].Snapshot, "LastSeen": hist[len(hist)-1].Snapshot,
-	}))
+		"Current": hist[len(hist)-1].Observation,
+	})
 }
 
 func (s *server) logRender(err error) {

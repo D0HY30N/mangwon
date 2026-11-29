@@ -4,34 +4,86 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}} · mangwon</title>
+<link rel="icon" href="/static/logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/style.css">
 <script src="/static/app.js" defer></script>
 </head>
 <body>
-<header class="top">
-  <a class="brand" href="/">mangwon <span>망원</span></a>
-  <nav><a href="/">Scopes</a></nav>
-  <span class="ro">read-only · localhost</span>
-</header>
-<main>
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="/"><img src="/static/logo.svg" alt="" width="28" height="28"><span>mangwon<small>망원</small></span></a>
+    <nav>
+      <a href="/" class="nav-item{{if not .Active}}{{if eq .Title "Overview"}} active{{end}}{{end}}">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3h6v6H3zM11 3h6v4h-6zM11 9h6v8h-6zM3 11h6v6H3z"/></svg>Overview</a>
+      <div class="nav-label">Scopes</div>
+      {{range .NavScopes}}
+      <a href="/scopes/{{.}}" class="nav-item{{if eq . $.Active}} active{{end}}">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><circle cx="10" cy="10" r="2.5"/></svg>{{.}}</a>
+      {{else}}
+      <span class="nav-empty">No scans yet</span>
+      {{end}}
+    </nav>
+    <div class="sidebar-foot">
+      <span class="pill"><i></i>read-only · localhost</span>
+      <span class="ver">mangwon {{.Version}}</span>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <div class="crumbs">
+        <a href="/">mangwon</a>
+        {{with .Active}}<span>/</span><a href="/scopes/{{.}}">{{.}}</a>{{end}}
+        {{if ne .Title .Active}}{{if ne .Title "Overview"}}<span>/</span><b>{{.Title}}</b>{{end}}{{end}}
+      </div>
+      <div class="topbar-right">
+        <span class="scope-guard" title="Only assets inside scope.yaml ever received active requests">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2l6 2.5v5c0 3.9-2.6 6.9-6 8.5-3.4-1.6-6-4.6-6-8.5v-5z"/></svg>scope-enforced
+        </span>
+      </div>
+    </header>
+    <main>
 {{template "content" .}}
-</main>
-<footer>Only assets inside <code>scope.yaml</code> received active requests. Out-of-scope names were recorded from passive sources only.</footer>
+    </main>
+    <footer>Only assets inside <code>scope.yaml</code> received active requests. Out-of-scope names were recorded from passive sources only.</footer>
+  </div>
+</div>
 </body>
 </html>
 
 {{/* ---- shared blocks ------------------------------------------------ */}}
 
-{{define "state"}}<span class="badge {{.}}">{{.}}</span>{{end}}
+{{define "state"}}<span class="badge {{.}}">{{if eq (print .) "skipped_ip_policy"}}internal ip{{else if eq (print .) "skipped_out_of_scope"}}out of scope{{else}}{{.}}{{end}}</span>{{end}}
+
+{{define "code"}}<span class="code {{status .}}">{{.}}</span>{{end}}
+
+{{define "attention"}}
+{{$scope := .Scope}}
+<section class="panel">
+  <div class="panel-head"><h2>Needs attention</h2><span class="muted">{{len .Items}} item{{if ne (len .Items) 1}}s{{end}}</span></div>
+  {{if .Items}}
+  <ul class="attention">
+    {{range .Items}}<li class="sev-{{.Severity}}">
+      <span class="sev">{{.Severity}}</span>
+      <div><b>{{.Title}}</b>{{with .Asset}} · <a href="/scopes/{{$scope}}/assets/{{.}}">{{.}}</a>{{end}}<p>{{.Detail}}</p></div>
+    </li>{{end}}
+  </ul>
+  {{else}}<p class="empty-inline">Nothing new to look at. Exposures, newly reachable services and internal leaks show up here.</p>{{end}}
+</section>
+{{end}}
 
 {{define "changes"}}
-<section>
-  <h2>Changes</h2>
+<section class="panel">
+  <div class="panel-head"><h2>Changes</h2>
+  {{if not .FirstScan}}<span class="muted">Compared with <a href="/snapshots/{{.Base.ID}}">#{{.Base.ID}}</a> · {{ts .Base.StartedAt}}</span>{{end}}</div>
   {{if .FirstScan}}
-  <p class="muted">First scan of this scope: there is no baseline to compare with yet.</p>
+  <p class="empty-inline">First scan of this scope: there is no baseline to compare with yet.</p>
   {{else}}
-  <p>Compared with <a href="/snapshots/{{.Base.ID}}">#{{.Base.ID}}</a> ({{ts .Base.StartedAt}}):
-    <b>{{len .Added}}</b> added, <b>{{len .Removed}}</b> removed ({{suspect .Removed}} possibly false), <b>{{len .Changed}}</b> changed.</p>
+  <div class="change-counts">
+    <div class="cc added"><b>{{len .Added}}</b><span>added</span></div>
+    <div class="cc removed"><b>{{len (confirmed .Removed)}}</b><span>removed</span></div>
+    <div class="cc changed"><b>{{len .Changed}}</b><span>changed</span></div>
+    {{with suspect .Removed}}<div class="cc suspect"><b>{{.}}</b><span>possibly false</span></div>{{end}}
+  </div>
   {{with .SkippedBaselines}}<p class="note info">Skipped as baseline: {{range $i, $id := .}}{{if $i}}, {{end}}<a href="/snapshots/{{$id}}">#{{$id}}</a>{{end}}. Degraded snapshots under-report because a passive source failed.</p>{{end}}
   {{if .Base.Degraded}}<p class="note warn">Baseline #{{.Base.ID}} is itself degraded (no snapshot with all sources healthy yet), so some additions may be assets returning after an outage.</p>{{end}}
   {{if .ScopeChanged}}<p class="note warn"><code>scope.yaml</code> changed between these snapshots; some differences may come from the scope, not the internet.</p>{{end}}
@@ -41,14 +93,14 @@
   <table class="data">
     <thead><tr><th>Change</th><th>Asset</th><th>Details</th></tr></thead>
     <tbody>
-    {{range firstC 200 .Added}}<tr><td><span class="badge added">added</span></td><td><a href="/scopes/{{$scope}}/assets/{{.Value}}">{{.Value}}</a></td><td>{{if .InScope}}{{template "state" .New.ProbeState}}{{else}}<span class="muted">out of scope</span>{{end}}</td></tr>{{end}}
+    {{range firstC 200 .Added}}<tr><td><span class="badge added">added</span></td><td><a href="/scopes/{{$scope}}/assets/{{.Value}}">{{.Value}}</a></td><td>{{if .InScope}}{{template "state" .New.ProbeState}}{{range .New.HTTP}} <span class="mono">{{.URL}}</span> {{template "code" .StatusCode}}{{end}}{{else}}<span class="muted">out of scope</span>{{end}}</td></tr>{{end}}
     {{range firstC 200 (confirmed .Removed)}}<tr><td><span class="badge removed">removed</span></td><td><a href="/scopes/{{$scope}}/assets/{{.Value}}">{{.Value}}</a></td><td></td></tr>{{end}}
-    {{range firstC 200 .Changed}}<tr><td><span class="badge changed">changed</span></td><td><a href="/scopes/{{$scope}}/assets/{{.Value}}">{{.Value}}</a></td><td><ul class="fields">{{range .Fields}}<li><code>{{.Field}}</code> <del>{{.Old}}</del> → <ins>{{.New}}</ins></li>{{end}}</ul></td></tr>{{end}}
+    {{range firstC 200 .Changed}}<tr><td><span class="badge changed">changed</span></td><td><a href="/scopes/{{$scope}}/assets/{{.Value}}">{{.Value}}</a></td><td><ul class="fields">{{range .Fields}}<li><span class="mono field">{{.Field}}</span> <del>{{.Old}}</del> → <ins>{{.New}}</ins></li>{{end}}</ul></td></tr>{{end}}
     </tbody>
   </table>
   {{with moreC 200 .Added (confirmed .Removed) .Changed}}<p class="muted">Long lists are cut at 200 rows each ({{.}} more); the JSON API has everything.</p>{{end}}
   {{else}}
-  <p class="muted">No confirmed changes.</p>
+  <p class="empty-inline">No confirmed changes.</p>
   {{end}}
   {{with suspects .Removed}}
   <details class="suspects">
@@ -64,62 +116,67 @@
 {{end}}
 
 {{define "web"}}
-<section>
-  <h2>Web services</h2>
+<section class="panel" id="web">
+  <div class="panel-head"><h2>Web services</h2><span class="muted">{{len (web .Assets)}} endpoints</span></div>
   {{with web .Assets}}
-  <input class="filter" type="search" placeholder="Filter by host, title, server, tech…" data-table="web-table" aria-label="Filter web services">
+  <input class="filter" type="search" placeholder="Filter by host, title, server, technology…" data-table="web-table" aria-label="Filter web services">
+  <div class="table-wrap">
   <table class="data" id="web-table">
-    <thead><tr><th>URL</th><th class="num">Status</th><th>Title</th><th>Server</th><th>Tech</th><th>IP</th></tr></thead>
+    <thead><tr><th>URL</th><th>Status</th><th>Title</th><th>Server</th><th>Technologies</th><th>IP</th></tr></thead>
     <tbody>{{range .}}<tr>
-      <td><code>{{.URL}}</code></td>
-      <td class="num">{{.StatusCode}}{{with .Location}}<br><span class="muted" title="{{.}}">→ redirect</span>{{end}}</td>
+      <td class="mono">{{.URL}}</td>
+      <td>{{template "code" .StatusCode}}{{with .Location}}<div class="muted small" title="{{.}}">→ redirect</div>{{end}}</td>
       <td>{{.Title}}</td>
-      <td>{{.WebServer}}</td>
-      <td>{{list .Tech}}</td>
-      <td><code>{{.IP}}</code></td>
+      <td class="muted">{{.WebServer}}</td>
+      <td>{{range .Tech}}<span class="tag">{{.}}</span>{{end}}</td>
+      <td class="mono muted">{{.IP}}</td>
     </tr>{{end}}</tbody>
   </table>
-  {{else}}<p class="muted">None found.</p>{{end}}
+  </div>
+  {{else}}<p class="empty-inline">No web services found.</p>{{end}}
 </section>
 {{end}}
 
 {{define "hosts"}}
 {{$scope := .Snapshot.ScopeName}}
-<section>
-  <h2>Hosts in scope</h2>
+<section class="panel" id="hosts">
+  <div class="panel-head"><h2>Hosts in scope</h2><span class="muted">{{len (filter .Assets "alive" "dead")}} hosts</span></div>
   {{with filter .Assets "alive" "dead"}}
   <input class="filter" type="search" placeholder="Filter hosts…" data-table="host-table" aria-label="Filter hosts">
+  <div class="table-wrap">
   <table class="data" id="host-table">
-    <thead><tr><th>Host</th><th>State</th><th>IPs</th><th>CNAME</th><th>Sources</th></tr></thead>
+    <thead><tr><th>Host</th><th>State</th><th>Addresses</th><th>CNAME</th><th>Sources</th></tr></thead>
     <tbody>{{range .}}<tr>
       <td><a href="/scopes/{{$scope}}/assets/{{.Asset.Value}}">{{.Asset.Value}}</a></td>
       <td>{{template "state" .ProbeState}}</td>
-      <td>{{list (ips .DNS)}}</td>
-      <td>{{list (cnames .DNS)}}</td>
-      <td class="muted">{{list .Sources}}</td>
+      <td class="mono">{{list (ips .DNS)}}</td>
+      <td class="mono muted">{{list (cnames .DNS)}}</td>
+      <td class="muted small">{{list .Sources}}</td>
     </tr>{{end}}</tbody>
   </table>
-  {{else}}<p class="muted">None.</p>{{end}}
+  </div>
+  {{else}}<p class="empty-inline">None.</p>{{end}}
 </section>
-<section>
-  <h2>In scope, refused by IP policy</h2>
-  <p class="muted">Names inside the scope that resolve to excluded, non-public, or (with <code>strict_ip</code>) unlisted addresses. DNS was queried; no HTTP request was sent.</p>
+<div class="grid-2">
+<section class="panel">
+  <div class="panel-head"><h2>Internal addresses in public DNS</h2></div>
+  <p class="muted small">In-scope names resolving to excluded, non-public or (with <code>strict_ip</code>) unlisted addresses. DNS was queried; no HTTP request was sent.</p>
   {{with filter .Assets "skipped_ip_policy"}}
   <table class="data">
-    <thead><tr><th>Host</th><th>Resolves to</th><th>Sources</th></tr></thead>
-    <tbody>{{range .}}<tr><td><a href="/scopes/{{$scope}}/assets/{{.Asset.Value}}">{{.Asset.Value}}</a></td><td>{{list (ips .DNS)}}</td><td class="muted">{{list .Sources}}</td></tr>{{end}}</tbody>
+    <thead><tr><th>Host</th><th>Resolves to</th></tr></thead>
+    <tbody>{{range .}}<tr><td><a href="/scopes/{{$scope}}/assets/{{.Asset.Value}}">{{.Asset.Value}}</a></td><td class="mono">{{list (ips .DNS)}}</td></tr>{{end}}</tbody>
   </table>
-  {{else}}<p class="muted">None.</p>{{end}}
+  {{else}}<p class="empty-inline">None.</p>{{end}}
 </section>
-<section>
-  <h2>Out of scope (passive only)</h2>
+<section class="panel">
+  <div class="panel-head"><h2>Out of scope (passive only)</h2></div>
   {{with filter .Assets "skipped_out_of_scope"}}
-  <p class="muted">{{len .}} names were found by passive sources but are outside <code>scope.yaml</code>, so they received no requests.</p>
+  <p class="muted small">{{len .}} names were found by passive sources but are outside <code>scope.yaml</code>, so they received no requests.</p>
   <table class="data">
-    <thead><tr><th>Host</th><th>Sources</th></tr></thead>
-    <tbody>{{range first 100 .}}<tr><td>{{.Asset.Value}}</td><td class="muted">{{list .Sources}}</td></tr>{{end}}</tbody>
+    <tbody>{{range first 100 .}}<tr><td class="mono">{{.Asset.Value}}</td><td class="muted small">{{list .Sources}}</td></tr>{{end}}</tbody>
   </table>
   {{with more 100 .}}<p class="muted">…and {{.}} more (see the JSON API).</p>{{end}}
-  {{else}}<p class="muted">None.</p>{{end}}
+  {{else}}<p class="empty-inline">None.</p>{{end}}
 </section>
+</div>
 {{end}}

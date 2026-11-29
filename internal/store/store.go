@@ -18,6 +18,7 @@ type SnapshotCounts struct {
 	InScope     int            `json:"in_scope"`
 	Alive       int            `json:"alive"`
 	OutOfScope  int            `json:"out_of_scope"`
+	IPBlocked   int            `json:"ip_blocked"`
 	WebServices int            `json:"web_services"`
 }
 

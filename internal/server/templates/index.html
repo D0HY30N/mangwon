@@ -1,25 +1,48 @@
 {{define "content"}}
-<h1>Scopes</h1>
-{{if .Rows}}
-<table class="data">
-  <thead><tr>
-    <th>Scope</th><th>Latest</th><th>Finished</th>
-    <th class="num">In scope</th><th class="num">Alive</th><th class="num">Web</th><th class="num">Out of scope</th>
-    <th>In scope over time</th>
-  </tr></thead>
-  <tbody>{{range .Rows}}<tr>
-    <td><a href="/scopes/{{.Name}}">{{.Name}}</a></td>
+<div class="page-head">
+  <div>
+    <h1>Attack surface overview</h1>
+    <p class="sub">{{.ScopeCount}} scope{{if ne .ScopeCount 1}}s{{end}} monitored · latest completed snapshot of each</p>
+  </div>
+</div>
+
+{{if .Cards}}
+<div class="kpis">
+  <div class="kpi"><span class="kpi-label">In-scope assets</span><b>{{.Totals.InScope}}</b><span class="kpi-hint">across all scopes</span></div>
+  <div class="kpi"><span class="kpi-label">Web services</span><b>{{.Totals.Web}}</b><span class="kpi-hint">endpoints that answered</span></div>
+  <div class="kpi"><span class="kpi-label">Internal leaks</span><b>{{.Totals.Leaks}}</b><span class="kpi-hint">names on private IPs</span></div>
+  <div class="kpi"><span class="kpi-label">Recent changes</span><b>{{.Totals.Changes}}</b><span class="kpi-hint">vs each baseline</span></div>
+</div>
+
+<div class="scope-cards">
+  {{range .Cards}}
+  <a class="scope-card" href="/scopes/{{.Name}}">
+    <div class="sc-head">
+      <span class="sc-icon"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><circle cx="10" cy="10" r="2.5"/></svg></span>
+      <div><b>{{.Name}}</b>
+      {{with .Latest}}<span class="muted small">#{{.Snapshot.ID}} · {{ts .Snapshot.FinishedAt}}</span>{{else}}<span class="muted small">no completed snapshot yet</span>{{end}}</div>
+      {{with .Latest}}{{if .Snapshot.Degraded}}<span class="badge warn">degraded</span>{{end}}{{end}}
+    </div>
     {{with .Latest}}
-    <td><a href="/snapshots/{{.Snapshot.ID}}">#{{.Snapshot.ID}}</a>{{if .Snapshot.Degraded}} <span class="badge warn">degraded</span>{{end}}</td>
-    <td>{{ts .Snapshot.FinishedAt}}</td>
-    <td class="num">{{.InScope}}</td><td class="num">{{.Alive}}</td><td class="num">{{.WebServices}}</td><td class="num">{{.OutOfScope}}</td>
-    {{else}}
-    <td colspan="6" class="muted">no completed snapshot yet</td>
+    <div class="sc-stats">
+      <div><b>{{.InScope}}</b><span>in scope</span></div>
+      <div><b>{{.WebServices}}</b><span>web</span></div>
+      <div><b>{{.IPBlocked}}</b><span>internal</span></div>
+      <div><b>{{.OutOfScope}}</b><span>out of scope</span></div>
+    </div>
     {{end}}
-    <td>{{.Spark}}</td>
-  </tr>{{end}}</tbody>
-</table>
+    <div class="sc-foot">
+      <span class="chg"><i class="up">+{{.Added}}</i> <i class="down">−{{.Removed}}</i> <i class="mod">~{{.Changed}}</i></span>
+      {{.Spark}}
+    </div>
+  </a>
+  {{end}}
+</div>
 {{else}}
-<p class="empty">No scans yet. Run <code>mangwon scan -s scope.yaml</code> first.</p>
+<div class="empty">
+  <img src="/static/logo.svg" alt="" width="56" height="56">
+  <h2>No scans yet</h2>
+  <p>Run <code>mangwon scan -s scope.yaml</code>, or try the dashboard with sample data: <code>mangwon demo</code> then <code>mangwon serve --db mangwon-demo.db</code>.</p>
+</div>
 {{end}}
 {{end}}

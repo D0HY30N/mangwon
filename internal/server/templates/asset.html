@@ -1,26 +1,44 @@
 {{define "content"}}
-<h1>{{.Value}}</h1>
-<p class="meta">Scope <a href="/scopes/{{.Scope}}">{{.Scope}}</a> ·
-  first seen in <a href="/snapshots/{{.FirstSeen.ID}}">#{{.FirstSeen.ID}}</a> ({{ts .FirstSeen.StartedAt}}) ·
-  last seen in <a href="/snapshots/{{.LastSeen.ID}}">#{{.LastSeen.ID}}</a> ({{ts .LastSeen.StartedAt}})</p>
+<div class="page-head">
+  <div>
+    <h1 class="mono-title">{{.Value}}</h1>
+    <p class="sub">Scope <a href="/scopes/{{.Scope}}">{{.Scope}}</a> ·
+      first seen in <a href="/snapshots/{{.FirstSeen.ID}}">#{{.FirstSeen.ID}}</a> ({{ts .FirstSeen.StartedAt}}) ·
+      last seen in <a href="/snapshots/{{.LastSeen.ID}}">#{{.LastSeen.ID}}</a> ({{ts .LastSeen.StartedAt}})</p>
+  </div>
+  <div class="actions">{{template "state" .Current.ProbeState}}</div>
+</div>
 
-<section>
-  <h2>History</h2>
-  <table class="data">
-    <thead><tr><th>Snapshot</th><th>Date</th><th>State</th><th>IPs</th><th>CNAME</th><th>Web</th><th>Sources</th></tr></thead>
-    <tbody>{{range .Rows}}<tr{{if not .Seen}} class="absent"{{end}}>
-      <td><a href="/snapshots/{{.Snapshot.ID}}">#{{.Snapshot.ID}}</a>{{if .Snapshot.Degraded}} <span class="badge warn small">degraded</span>{{end}}</td>
-      <td>{{ts .Snapshot.StartedAt}}</td>
-      {{if .Seen}}
-      <td>{{template "state" .Obs.ProbeState}}</td>
-      <td>{{list (ips .Obs.DNS)}}</td>
-      <td>{{list (cnames .Obs.DNS)}}</td>
-      <td>{{range .Obs.HTTP}}<div><code>{{.URL}}</code> {{.StatusCode}} {{.Title}}</div>{{end}}</td>
-      <td class="muted">{{list .Obs.Sources}}</td>
-      {{else}}
-      <td colspan="5" class="muted">not seen in this snapshot</td>
-      {{end}}
-    </tr>{{end}}</tbody>
-  </table>
+<div class="kpis">
+  <div class="kpi"><span class="kpi-label">Addresses</span><b class="mono small-b">{{with ips .Current.DNS}}{{list .}}{{else}}—{{end}}</b></div>
+  <div class="kpi"><span class="kpi-label">CNAME</span><b class="mono small-b">{{with cnames .Current.DNS}}{{list .}}{{else}}—{{end}}</b></div>
+  <div class="kpi"><span class="kpi-label">Web endpoints</span><b>{{len .Current.HTTP}}</b></div>
+  <div class="kpi"><span class="kpi-label">Sources</span><b class="small-b">{{list .Current.Sources}}</b></div>
+</div>
+
+<section class="panel">
+  <div class="panel-head"><h2>History</h2><span class="muted">every completed snapshot since first seen</span></div>
+  <ol class="timeline">
+    {{range .Rows}}
+    <li class="{{if not .Seen}}absent{{end}}">
+      <div class="tl-dot"></div>
+      <div class="tl-body">
+        <div class="tl-head"><a href="/snapshots/{{.Snapshot.ID}}">#{{.Snapshot.ID}}</a> <span class="muted">{{ts .Snapshot.StartedAt}}</span>
+          {{if .Snapshot.Degraded}}<span class="badge warn small">degraded</span>{{end}}
+          {{if .Seen}}{{template "state" .Obs.ProbeState}}{{end}}</div>
+        {{if .Seen}}
+        <div class="tl-grid">
+          <span class="muted">Addresses</span><span class="mono">{{with ips .Obs.DNS}}{{list .}}{{else}}—{{end}}</span>
+          {{with cnames .Obs.DNS}}<span class="muted">CNAME</span><span class="mono">{{list .}}</span>{{end}}
+          {{range .Obs.HTTP}}<span class="muted">Web</span><span><span class="mono">{{.URL}}</span> {{template "code" .StatusCode}} {{.Title}} {{range .Tech}}<span class="tag">{{.}}</span>{{end}}</span>{{end}}
+          <span class="muted">Sources</span><span class="small">{{list .Obs.Sources}}</span>
+        </div>
+        {{else}}
+        <p class="muted">not seen in this snapshot</p>
+        {{end}}
+      </div>
+    </li>
+    {{end}}
+  </ol>
 </section>
 {{end}}

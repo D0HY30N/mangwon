@@ -1,7 +1,8 @@
 {{define "content"}}
-<section class="error">
-  <h1>{{.Title}}</h1>
+<div class="empty">
+  <img src="/static/logo.svg" alt="" width="56" height="56">
+  <h2>{{.Title}}</h2>
   <p>{{.Message}}</p>
-  <p><a href="/">Back to scopes</a></p>
-</section>
+  <p><a class="btn" href="/">Back to overview</a></p>
+</div>
 {{end}}

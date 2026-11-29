@@ -520,6 +520,7 @@ func (s *DB) Trend(ctx context.Context, scopeName string, limit int) ([]store.Sn
 			coalesce(sum(o.in_scope), 0),
 			coalesce(sum(o.probe_state = 'alive'), 0),
 			coalesce(sum(o.in_scope = 0), 0),
+			coalesce(sum(o.probe_state = 'skipped_ip_policy'), 0),
 			coalesce(sum(json_array_length(coalesce(o.http, '[]'))), 0)
 		FROM snapshots
 		LEFT JOIN observations o ON o.snapshot_id = snapshots.id
@@ -539,7 +540,7 @@ func (s *DB) Trend(ctx context.Context, scopeName string, limit int) ([]store.Sn
 			finished sql.NullString
 		)
 		if err := rows.Scan(&c.Snapshot.ID, &c.Snapshot.ScopeName, &c.Snapshot.ScopeHash, &started, &finished,
-			&c.Snapshot.Status, &c.Snapshot.Degraded, &c.Total, &c.InScope, &c.Alive, &c.OutOfScope, &c.WebServices); err != nil {
+			&c.Snapshot.Status, &c.Snapshot.Degraded, &c.Total, &c.InScope, &c.Alive, &c.OutOfScope, &c.IPBlocked, &c.WebServices); err != nil {
 			return nil, err
 		}
 		if err := fillTimes(&c.Snapshot, started, finished); err != nil {
