@@ -237,6 +237,52 @@ func (s *DB) SaveObservations(ctx context.Context, snap model.Snapshot, obs []mo
 	})
 }
 
+// SaveCollectorRuns implements store.Store.
+func (s *DB) SaveCollectorRuns(ctx context.Context, snapshotID int64, runs []model.CollectorRun) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		stmt, err := tx.PrepareContext(ctx, `
+			INSERT INTO collector_runs (snapshot_id, collector, domain, found, error, elapsed_ms)
+			VALUES (?, ?, ?, ?, ?, ?)`)
+		if err != nil {
+			return err
+		}
+		defer stmt.Close()
+		for _, r := range runs {
+			errText := sql.NullString{String: r.Error, Valid: r.Error != ""}
+			if _, err := stmt.ExecContext(ctx, snapshotID, r.Collector, r.Domain, r.Found, errText, r.Elapsed.Milliseconds()); err != nil {
+				return fmt.Errorf("sqlite: collector run %s/%s: %w", r.Collector, r.Domain, err)
+			}
+		}
+		return nil
+	})
+}
+
+// CollectorRuns implements store.Store.
+func (s *DB) CollectorRuns(ctx context.Context, snapshotID int64) ([]model.CollectorRun, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT collector, domain, found, error, elapsed_ms FROM collector_runs
+		WHERE snapshot_id = ? ORDER BY collector, domain`, snapshotID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []model.CollectorRun
+	for rows.Next() {
+		var (
+			r       model.CollectorRun
+			errText sql.NullString
+			ms      int64
+		)
+		if err := rows.Scan(&r.Collector, &r.Domain, &r.Found, &errText, &ms); err != nil {
+			return nil, err
+		}
+		r.Error = errText.String
+		r.Elapsed = time.Duration(ms) * time.Millisecond
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
 // nullJSON encodes v, or returns SQL NULL when isNil.
 func nullJSON(v any, isNil bool) (sql.NullString, error) {
 	if isNil {

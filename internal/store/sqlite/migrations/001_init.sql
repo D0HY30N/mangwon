@@ -32,7 +32,7 @@ CREATE TABLE observations (
     snapshot_id INTEGER NOT NULL REFERENCES snapshots (id) ON DELETE CASCADE,
     asset_id    INTEGER NOT NULL REFERENCES assets (id),
     in_scope    INTEGER NOT NULL CHECK (in_scope IN (0, 1)),
-    probe_state TEXT    NOT NULL CHECK (probe_state IN ('alive', 'dead', 'skipped_out_of_scope')),
+    probe_state TEXT    NOT NULL CHECK (probe_state IN ('alive', 'dead', 'skipped_out_of_scope', 'skipped_ip_policy')),
     dns         TEXT,
     http        TEXT,
     PRIMARY KEY (snapshot_id, asset_id)
@@ -45,4 +45,16 @@ CREATE TABLE observation_sources (
     source_id   INTEGER NOT NULL REFERENCES sources (id),
     PRIMARY KEY (snapshot_id, asset_id, source_id),
     FOREIGN KEY (snapshot_id, asset_id) REFERENCES observations (snapshot_id, asset_id) ON DELETE CASCADE
+);
+
+-- How each passive source did per domain, so a diff can tell "asset gone"
+-- from "the only source that reported it failed this time".
+CREATE TABLE collector_runs (
+    snapshot_id INTEGER NOT NULL REFERENCES snapshots (id) ON DELETE CASCADE,
+    collector   TEXT    NOT NULL,
+    domain      TEXT    NOT NULL,
+    found       INTEGER NOT NULL,
+    error       TEXT,                      -- NULL on success
+    elapsed_ms  INTEGER NOT NULL,
+    PRIMARY KEY (snapshot_id, collector, domain)
 );

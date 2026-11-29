@@ -63,7 +63,22 @@ const (
 	// ProbeSkipped means the asset was discovered passively but is outside
 	// scope.yaml, so no active request was ever sent to it.
 	ProbeSkipped ProbeState = "skipped_out_of_scope"
+	// ProbeIPBlocked means the name is in scope and resolved, but to an
+	// address the IP gate refuses (excluded, non-public, or outside cidrs
+	// with strict_ip). DNS was queried; HTTP was not.
+	ProbeIPBlocked ProbeState = "skipped_ip_policy"
 )
+
+// CollectorRun records how one passive source did for one domain in a
+// snapshot. A failed source matters for diffs: assets only it reports would
+// otherwise look "removed".
+type CollectorRun struct {
+	Collector string        `json:"collector"`
+	Domain    string        `json:"domain"`
+	Found     int           `json:"found"`
+	Error     string        `json:"error,omitempty"`
+	Elapsed   time.Duration `json:"elapsed"`
+}
 
 // Discovery is what a collector emits: a candidate asset and who found it.
 type Discovery struct {

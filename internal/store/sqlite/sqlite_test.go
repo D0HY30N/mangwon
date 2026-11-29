@@ -221,3 +221,35 @@ func TestLatestCompletedAndList(t *testing.T) {
 		t.Fatalf("list = %+v, %v; want newest 2", list, err)
 	}
 }
+
+func TestCollectorRunsRoundTrip(t *testing.T) {
+	db, _ := open(t)
+	snap, _ := db.CreateSnapshot(ctx, "acme", "h", t0)
+	runs := []model.CollectorRun{
+		{Collector: "subfinder", Domain: "example.com", Found: 0, Error: "time limit", Elapsed: 2500 * time.Millisecond},
+		{Collector: "crtsh", Domain: "example.com", Found: 42, Elapsed: 1200 * time.Millisecond},
+	}
+	if err := db.SaveCollectorRuns(ctx, snap.ID, runs); err != nil {
+		t.Fatal(err)
+	}
+	got, err := db.CollectorRuns(ctx, snap.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []model.CollectorRun{runs[1], runs[0]} // ordered by collector name
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v\nwant %+v", got, want)
+	}
+}
+
+func TestIPBlockedStateIsStorable(t *testing.T) {
+	db, _ := open(t)
+	snap, _ := db.CreateSnapshot(ctx, "acme", "h", t0)
+	if err := db.SaveObservations(ctx, snap, []model.Observation{obs("internal.example.com", model.ProbeIPBlocked, "crtsh")}); err != nil {
+		t.Fatalf("schema CHECK must accept %q: %v", model.ProbeIPBlocked, err)
+	}
+	bad := obs("x.example.com", "bogus")
+	if err := db.SaveObservations(ctx, snap, []model.Observation{bad}); err == nil {
+		t.Fatal("schema CHECK must reject unknown probe states")
+	}
+}

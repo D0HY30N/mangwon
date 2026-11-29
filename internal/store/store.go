@@ -26,6 +26,8 @@ type Store interface {
 	// in it is saved, or none is.
 	SaveObservations(ctx context.Context, snap model.Snapshot, obs []model.Observation) error
 	FinishSnapshot(ctx context.Context, id int64, status model.SnapshotStatus, finishedAt time.Time) error
+	SaveCollectorRuns(ctx context.Context, snapshotID int64, runs []model.CollectorRun) error
+	CollectorRuns(ctx context.Context, snapshotID int64) ([]model.CollectorRun, error)
 
 	GetSnapshot(ctx context.Context, id int64) (model.Snapshot, error)
 	// LatestCompleted returns the newest completed snapshot of a scope with
