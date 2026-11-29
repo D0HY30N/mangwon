@@ -76,7 +76,7 @@ require (
 	github.com/projectdiscovery/blackrock v0.0.2 // indirect
 	github.com/projectdiscovery/cdncheck v1.3.1 // indirect
 	github.com/projectdiscovery/chaos-client v0.5.2 // indirect
-	github.com/projectdiscovery/dnsx v1.3.1
+	github.com/projectdiscovery/dnsx v1.3.1 // indirect
 	github.com/projectdiscovery/fastdialer v0.5.22 // indirect
 	github.com/projectdiscovery/goflags v0.2.1 // indirect
 	github.com/projectdiscovery/gologger v1.1.73 // indirect
@@ -84,7 +84,7 @@ require (
 	github.com/projectdiscovery/machineid v0.0.0-20250715113114-c77eb3567582 // indirect
 	github.com/projectdiscovery/networkpolicy v0.1.52 // indirect
 	github.com/projectdiscovery/ratelimit v0.0.92 // indirect
-	github.com/projectdiscovery/retryabledns v1.0.116
+	github.com/projectdiscovery/retryabledns v1.0.116 // indirect
 	github.com/projectdiscovery/retryablehttp-go v1.3.29 // indirect
 	github.com/projectdiscovery/subfinder/v2 v2.17.0
 	github.com/projectdiscovery/utils v0.11.6 // indirect

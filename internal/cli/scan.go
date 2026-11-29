@@ -17,7 +17,7 @@ import (
 	"github.com/D0HY30N/asm/internal/diff"
 	"github.com/D0HY30N/asm/internal/pipeline"
 	"github.com/D0HY30N/asm/internal/probe"
-	"github.com/D0HY30N/asm/internal/probe/dnsx"
+	"github.com/D0HY30N/asm/internal/probe/resolver"
 	"github.com/D0HY30N/asm/internal/probe/web"
 	"github.com/D0HY30N/asm/internal/report"
 	"github.com/D0HY30N/asm/internal/scope"
@@ -58,7 +58,7 @@ func (a *app) scanCmd() *cobra.Command {
 	fl.BoolVar(&f.noSubfinder, "no-subfinder", false, "skip the subfinder collector")
 	fl.StringVar(&f.providerConfig, "provider-config", "", "subfinder API keys file (default: subfinder's own location)")
 	fl.DurationVar(&f.subfinderTime, "subfinder-time", 10*time.Minute, "hard time limit per domain for subfinder")
-	fl.StringSliceVar(&f.resolvers, "resolvers", nil, "DNS resolvers, e.g. 1.1.1.1:53,8.8.8.8:53 (default: public resolvers)")
+	fl.StringSliceVar(&f.resolvers, "resolvers", nil, "DNS resolvers as IP or IP:port, e.g. 1.1.1.1,8.8.8.8:53 (default: Cloudflare, Google, Quad9)")
 	fl.IntVar(&f.dnsWorkers, "dns-workers", 50, "concurrent DNS lookups")
 	fl.Float64Var(&f.dnsRate, "dns-rate", 100, "DNS lookups per second (0 = unlimited)")
 	fl.IntVar(&f.httpWorkers, "http-workers", 20, "concurrent HTTP probes")
@@ -235,9 +235,9 @@ func defaultDeps() deps {
 			return cs, nil
 		},
 		resolver: func(f scanFlags) (probe.Resolver, error) {
-			o := dnsx.DefaultOptions()
+			o := resolver.DefaultOptions()
 			o.Resolvers = f.resolvers
-			return dnsx.New(o)
+			return resolver.New(o)
 		},
 		prober: func(sc *scope.Scope, f scanFlags) (probe.HTTPProber, error) {
 			eps, err := parseEndpoints(f.httpPorts)

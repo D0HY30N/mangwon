@@ -14,7 +14,7 @@
 
 - **스코프 강제 3중 구조**: 타입 시스템 → IP 고정(pinning) → 접속 직전 소켓 주소 검사(`net.Dialer.Control`). [아래 설명](#스코프-강제-3중-구조)
 - **수집**: crt.sh 인증서 투명성 로그 + [subfinder](https://github.com/projectdiscovery/subfinder) (바이너리 호출이 아닌 Go 라이브러리로 연동)
-- **생존 확인**: [dnsx](https://github.com/projectdiscovery/dnsx)로 A/AAAA/CNAME, 표준 라이브러리 `net/http`로 직접 구현한 HTTP 프로버 + [wappalyzergo](https://github.com/projectdiscovery/wappalyzergo)로 상태코드·타이틀·서버·기술스택 (EUC-KR 등 레거시 인코딩 자동 변환)
+- **생존 확인**: [miekg/dns](https://github.com/miekg/dns)로 직접 구현한 DNS 리졸버(A/AAAA/CNAME 체인, 재시도, TCP 대체), 표준 라이브러리 `net/http`로 직접 구현한 HTTP 프로버 + [wappalyzergo](https://github.com/projectdiscovery/wappalyzergo)로 상태코드·타이틀·서버·기술스택 (EUC-KR 등 레거시 인코딩 자동 변환)
 - **스냅샷 저장**: 순수 Go SQLite 드라이버([modernc.org/sqlite](https://gitlab.com/cznic/sqlite)), cgo 없이 모든 OS로 크로스컴파일
 - **변화 감지**: 신규/삭제/변경 자산, CDN IP 순환 같은 노이즈 제거, 소스 장애로 인한 **거짓 삭제 표시**
 - **출력**: Markdown(사람용), JSON(도구 연동용), `--fail-on-change` 종료 코드(cron·CI용)
@@ -29,7 +29,7 @@ flowchart LR
     end
     F --> G1{호스트 게이트<br/>scope.Authorize}
     G1 -- 범위 밖 --> R1[기록만<br/>skipped_out_of_scope]
-    G1 -- scope.Target --> D[DNS pool<br/>dnsx · workers + rate limit]
+    G1 -- scope.Target --> D[DNS pool<br/>miekg/dns · workers + rate limit]
     D --> G2{IP 게이트<br/>AuthorizeResolved}
     G2 -- 금지 IP --> R2[DNS만 기록<br/>skipped_ip_policy]
     G2 -- scope.ResolvedTarget --> H[HTTP pool<br/>net/http · IP pinning + Dialer.Control]
@@ -51,9 +51,11 @@ flowchart LR
 
 추가로 리다이렉트는 따라가지 않고(`Location`만 기록), 프록시는 `HTTP(S)_PROXY` 환경 변수까지 포함해 비활성화합니다. 프록시가 대신 이름을 해석하고 접속하면 위 장치가 모두 우회되기 때문입니다.
 
-#### 설계 변경: httpx → net/http
+#### 설계 변경: projectdiscovery httpx·dnsx → 직접 구현
 
 처음에는 HTTP 단계에 projectdiscovery httpx 라이브러리를 썼습니다. 하지만 httpx는 이름을 스스로 다시 해석하기 때문에 IP 고정을 내부 dialer(fastdialer)의 **문서화되지 않은 context 키**에 의존해야 했고, 스코프 규칙을 그 라이브러리의 allow/deny 목록 형식으로 변환(CIDR 빼기 알고리즘 + 두 구현이 일치하는지 확인하는 차등 테스트)해야 했습니다. 실제로 쓰던 기능은 GET 한 번, 타이틀, 헤더뿐이었으므로 표준 라이브러리로 직접 구현했고, 그 결과 변환 계층이 사라지고 검사 지점이 OS 소켓 직전으로 내려갔습니다.
+
+DNS 단계도 같은 이유로 dnsx 대신 miekg/dns로 리졸버에 직접 질의합니다. dnsx 호출은 context를 받지 않아 goroutine으로 감싸 취소를 흉내 내야 했지만, 이제는 `ExchangeContext`로 바로 취소됩니다. 또한 응답 코드를 직접 보므로 NXDOMAIN이면 AAAA 질의를 생략하고, 응답 레코드 중 **질의한 이름에서 시작하는 CNAME 체인에 속한 것만** 받아들여 엉뚱한 이름의 레코드가 대상 IP로 섞여 들어오는 것을 막습니다.
 
 ### 데이터 모델
 
@@ -191,8 +193,8 @@ make live    # 실제 crt.sh, subfinder 소스, 공개 DNS, example.com 질의 (
 | 검증 방식 | 예 |
 |---|---|
 | 속성 테스트 | 무작위 이름·DNS 응답을 실제 파이프라인에 넣고, 리졸버·프로버가 받은 모든 입력이 게이트를 통과한 것인지 확인. 검사가 실제로 실행되는지 확인하는 가드 포함 |
-| 로컬 서버 | `httptest`로 IP pinning, 다음 승인 IP로의 대체 접속, SNI, 리다이렉트 미추적, 소켓 주소 검사 차단, EUC-KR 타이틀을 네트워크 없이 재현 |
-| 뮤테이션 확인 | `Dialer.Control`을 끄거나 프록시를 환경 변수에서 읽게 바꾸면, 또는 Markdown 이스케이프를 끄면 해당 테스트가 실제로 실패하는지 확인 |
+| 로컬 서버 | 로컬 DNS 서버(UDP·TCP)로 CNAME 체인, 체인 밖 레코드 무시, NXDOMAIN, SERVFAIL 시 다른 리졸버 재시도, 잘린 응답의 TCP 재질의를 실제 프로토콜로 재현. `httptest`로 IP pinning, 다음 승인 IP로의 대체 접속, SNI, 리다이렉트 미추적, 소켓 주소 검사 차단, EUC-KR 타이틀을 네트워크 없이 재현 |
+| 뮤테이션 확인 | `Dialer.Control`을 끄거나, 프록시를 환경 변수에서 읽게 바꾸거나, CNAME 체인 필터를 끄거나, Markdown 이스케이프를 끄면 해당 테스트가 실제로 실패하는지 확인 |
 | Golden file | 리포트 출력을 `testdata/`에 저장하고 비교 (`go test ./internal/report/ -update`) |
 
 ## 프로젝트 구조
@@ -204,7 +206,7 @@ internal/
   collector/          Collector interface, fan-in runner
     crtsh/ subfinder/
   probe/              Resolver / HTTPProber interface
-    dnsx/ web/
+    resolver/ web/
   pool/               제네릭 worker pool + rate limit
   pipeline/           단계 조립 (errgroup)
   store/              Store interface
@@ -218,13 +220,12 @@ internal/
 
 - [ ] 포트 스캔 ([naabu](https://github.com/projectdiscovery/naabu)): `scope.ResolvedTarget`을 받는 단계로 추가. `cidrs` 대역 직접 스캔도 이 단계에서 지원
 - [ ] 취약점 스캔 ([nuclei](https://github.com/projectdiscovery/nuclei))
-- [ ] DNS 단계도 표준 라이브러리/`miekg/dns`로 직접 구현
 - [ ] 서브도메인 탈취 후보 탐지 (CNAME + NXDOMAIN)
 - [ ] CDN/WAF 태깅, 결과 알림(Slack/웹훅)
 
 ## 알려진 한계
 
-- 바이너리 크기가 약 38MB입니다. 대부분 subfinder와 dnsx가 끌어오는 projectdiscovery 의존성입니다.
+- 바이너리 크기가 약 38MB입니다. 대부분 subfinder가 끌어오는 projectdiscovery 의존성입니다.
 - GitHub은 Markdown 안의 맨 URL 텍스트를 자동으로 링크로 만듭니다. 리포트는 `[라벨](url)` 형태의 위장 링크를 막지만, 페이지 타이틀에 들어 있는 맨 URL이 클릭 가능해지는 것까지는 막지 못합니다.
 
 ## License
