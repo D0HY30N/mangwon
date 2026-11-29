@@ -42,8 +42,12 @@ Compared with snapshot #{{.Base.ID}} ({{ts .Base.StartedAt}}): **{{len .Added}} 
 {{if .Added}}
 | Asset | In scope | State |
 |---|---|---|
-{{- range .Added}}
+{{- range head $.MaxChanges .Added}}
 | {{code .Value}} | {{if .InScope}}yes{{else}}no{{end}} | {{.New.ProbeState}} |
+{{- end}}
+{{- with more $.MaxChanges .Added}}
+
+…and {{.}} more (see the JSON report).
 {{- end}}
 {{- else}}
 None.
@@ -53,8 +57,12 @@ None.
 {{if .Removed}}
 | Asset | Note |
 |---|---|
-{{- range .Removed}}
+{{- range head $.MaxChanges .Removed}}
 | {{code .Value}} | {{with .Suspect}}⚠️ possibly false: {{md .}}{{end}} |
+{{- end}}
+{{- with more $.MaxChanges .Removed}}
+
+…and {{.}} more (see the JSON report).
 {{- end}}
 {{- else}}
 None.
@@ -64,9 +72,13 @@ None.
 {{if .Changed}}
 | Asset | Field | Before | After |
 |---|---|---|---|
-{{- range $c := .Changed}}{{range .Fields}}
+{{- range $c := head $.MaxChanges .Changed}}{{range .Fields}}
 | {{code $c.Value}} | {{md .Field}} | {{md .Old}} | {{md .New}} |
 {{- end}}{{end}}
+{{- with more $.MaxChanges .Changed}}
+
+…and {{.}} more changed assets (see the JSON report).
+{{- end}}
 {{- else}}
 None.
 {{- end}}
@@ -95,12 +107,32 @@ None found.
 None.
 {{- end}}
 
-## Discovered but not probed
-{{with filter .Assets "skipped_ip_policy" "skipped_out_of_scope"}}
-| Host | Reason | Sources |
+## In scope, refused by IP policy
+
+Names inside the scope that resolve to addresses the IP gate refuses
+(excluded, non-public, or outside `cidrs` with `strict_ip`). DNS was queried; no HTTP request was sent.
+{{with filter .Assets "skipped_ip_policy"}}
+| Host | Resolves to | Sources |
 |---|---|---|
 {{- range .}}
-| {{code .Asset.Value}} | {{if eq .ProbeState "skipped_ip_policy"}}resolves to {{list (ips .DNS)}}, refused by IP policy{{else}}outside scope.yaml{{end}} | {{list .Sources}} |
+| {{code .Asset.Value}} | {{list (ips .DNS)}} | {{list .Sources}} |
+{{- end}}
+{{- else}}
+None.
+{{- end}}
+
+## Out of scope (passive only)
+{{with filter .Assets "skipped_out_of_scope"}}
+Names found by passive sources but outside `scope.yaml`, so they received no requests: **{{len .}}**.
+
+| Host | Sources |
+|---|---|
+{{- range head $.MaxOutOfScope .}}
+| {{code .Asset.Value}} | {{list .Sources}} |
+{{- end}}
+{{- with more $.MaxOutOfScope .}}
+
+…and {{.}} more (see the JSON report).
 {{- end}}
 {{- else}}
 None.

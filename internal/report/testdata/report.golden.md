@@ -58,12 +58,22 @@ Compared with snapshot #6 (2026-11-28 09:00 UTC): **1 added, 1 removed, 1 change
 | `old.example.com` | dead |  |  | subfinder:anubis |
 | `www.example.com` | alive | 192.0.2.10 | www.example.cdn.net | crtsh, subfinder:alienvault |
 
-## Discovered but not probed
+## In scope, refused by IP policy
 
-| Host | Reason | Sources |
+Names inside the scope that resolve to addresses the IP gate refuses
+(excluded, non-public, or outside `cidrs` with `strict_ip`). DNS was queried; no HTTP request was sent.
+
+| Host | Resolves to | Sources |
 |---|---|---|
-| `internal.example.com` | resolves to 10.0.0.5, refused by IP policy | crtsh |
-| `vpn.corp.example.com` | outside scope.yaml | crtsh |
+| `internal.example.com` | 10.0.0.5 | crtsh |
+
+## Out of scope (passive only)
+
+Names found by passive sources but outside `scope.yaml`, so they received no requests: **1**.
+
+| Host | Sources |
+|---|---|
+| `vpn.corp.example.com` | crtsh |
 
 ## Sources
 

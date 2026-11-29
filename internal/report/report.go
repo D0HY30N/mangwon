@@ -152,11 +152,46 @@ var tmpl = template.Must(template.New("report").Funcs(template.FuncMap{
 	"cnames":   func(d *model.DNSResult) []string { return dnsField(d, "cname") },
 	"web":      webRows,
 	"filter":   filter,
+	// head and more cap long tables. A real scan of a big domain can list
+	// tens of thousands of out-of-scope names; the JSON report keeps them all.
+	"head": func(n int, v any) any { return capList(v, n, true) },
+	"more": func(n int, v any) int { return capList(v, n, false).(int) },
 }).Parse(mdTemplate))
+
+// Row limits for the Markdown report.
+const (
+	maxChangeRows     = 200
+	maxOutOfScopeRows = 50
+)
+
+// capList returns the first n items of a []model.Observation or
+// []diff.Change (first == true), or how many items were cut off.
+func capList(v any, n int, first bool) any {
+	switch l := v.(type) {
+	case []model.Observation:
+		if first {
+			return l[:min(n, len(l))]
+		}
+		return max(0, len(l)-n)
+	case []diff.Change:
+		if first {
+			return l[:min(n, len(l))]
+		}
+		return max(0, len(l)-n)
+	}
+	panic("report: head/more on unsupported type") // a template bug, caught by tests
+}
 
 // WriteMarkdown renders the document as GitHub-flavored Markdown.
 func WriteMarkdown(w io.Writer, d Document) error {
-	return tmpl.Execute(w, d)
+	return tmpl.Execute(w, mdData{Document: d, MaxChanges: maxChangeRows, MaxOutOfScope: maxOutOfScopeRows})
+}
+
+// mdData adds presentation limits to the document for the template.
+type mdData struct {
+	Document
+	MaxChanges    int
+	MaxOutOfScope int
 }
 
 // mdEscaper neutralizes characters that would let untrusted text create

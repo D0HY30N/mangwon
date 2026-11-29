@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -208,5 +209,31 @@ func TestBuildFromStore(t *testing.T) {
 	var buf bytes.Buffer
 	if err := WriteMarkdown(&buf, doc); err != nil || !strings.Contains(buf.String(), "First scan of this scope") {
 		t.Fatalf("markdown: %v\n%s", err, buf.String())
+	}
+}
+
+func TestLongListsAreCapped(t *testing.T) {
+	doc := fixture()
+	for i := range 120 {
+		doc.Assets = append(doc.Assets, model.Observation{
+			Asset:      model.Asset{Kind: model.KindHost, Value: fmt.Sprintf("n%03d.corp.example.com", i)},
+			ProbeState: model.ProbeSkipped, Sources: []string{"crtsh"},
+		})
+	}
+	var buf bytes.Buffer
+	if err := WriteMarkdown(&buf, doc); err != nil {
+		t.Fatal(err)
+	}
+	out := buf.String()
+	if !strings.Contains(out, "outside `scope.yaml`, so they received no requests: **121**") || !strings.Contains(out, "…and 71 more (see the JSON report).") {
+		t.Errorf("out-of-scope section not capped as expected:\n%s", out)
+	}
+	if strings.Contains(out, "n119.corp.example.com") {
+		t.Error("row beyond the cap was rendered")
+	}
+	var js bytes.Buffer
+	WriteJSON(&js, doc)
+	if !strings.Contains(js.String(), "n119.corp.example.com") {
+		t.Error("the JSON report must keep every asset")
 	}
 }
