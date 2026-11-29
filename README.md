@@ -20,6 +20,8 @@
 - **스냅샷 저장**: 순수 Go SQLite 드라이버([modernc.org/sqlite](https://gitlab.com/cznic/sqlite)), cgo 없이 모든 OS로 크로스컴파일
 - **변화 감지**: 신규/삭제/변경 자산, CDN IP 순환 같은 노이즈 제거, 소스 장애로 인한 **거짓 삭제 표시**, 소스가 실패한 스냅샷은 기준선에서 제외
 - **출력**: Markdown(사람용), JSON(도구 연동용), `--fail-on-change` 종료 코드(cron·CI용)
+- **대시보드**: `mangwon serve`로 띄우는 읽기 전용 로컬 웹 대시보드와 JSON API. [아래 설명](#대시보드-mangwon-serve)
+- **Burp Suite 확장**: 검증된 대상을 Burp 스코프에 넣고, 호스트명을 mangwon이 확인한 IP로 고정합니다. Community와 Professional 모두 지원해요. [아래 설명](#burp-suite-확장)
 
 ## 동작 방식
 
@@ -167,7 +169,8 @@ strict_ip: false          # true면 해석된 IP가 모두 cidrs 안에 있어�
 | `mangwon scan -s scope.yaml` | 수집 → 확인 → 스냅샷 저장 → 변화 요약 |
 | `mangwon diff --scope NAME` | 최신 스냅샷과 기준선 비교 (`--base`, `--head`, `--json`) |
 | `mangwon report --scope NAME` | Markdown/JSON 리포트 (`-f json`, `-o file`) |
-| `mangwon snapshots --scope NAME` | 저장된 스냅샷 목록 |
+| `mangwon snapshots --scope NAME` | 저장된 스냅샷 목록 (소스 실패 여부 포함) |
+| `mangwon serve` | 읽기 전용 대시보드와 API (`--listen 127.0.0.1:7878`) |
 | `mangwon version` | 버전 |
 
 자주 쓰는 옵션은 다음과 같습니다.
@@ -185,6 +188,51 @@ strict_ip: false          # true면 해석된 IP가 모두 cidrs 안에 있어�
 
 subfinder의 소스 중 상당수는 API 키가 있어야 결과를 줍니다. 키가 없는 소스는 건너뜁니다. subfinder의 [provider-config.yaml](https://github.com/projectdiscovery/subfinder#post-installation-instructions) 형식으로 파일을 만들고 `--provider-config`로 지정하세요.
 
+## 대시보드 (`mangwon serve`)
+
+```bash
+mangwon serve            # Dashboard: http://127.0.0.1:7878/?token=...
+```
+
+출력된 URL을 한 번 열면 브라우저에 로그인돼요. 스코프별 추이 차트, 직전 기준선 대비 변경, 웹 서비스와 호스트 검색, 스냅샷 간 비교, 자산 하나의 이력(언제 보였고 언제 사라졌는지)을 볼 수 있어요.
+
+![mangwon dashboard](docs/dashboard.png)
+
+대시보드에 담기는 건 어떤 조직의 공격 표면 지도예요. 그래서 다음과 같이 설계했어요.
+
+| 위협 | 대응 |
+|---|---|
+| 네트워크에서 접속 | 루프백 주소에만 바인딩해요. `--listen :7878`처럼 실수로 모든 인터페이스를 여는 설정은 거부해요 |
+| 같은 PC의 다른 프로그램이나 웹페이지 | 256비트 토큰으로 인증해요. API는 `Authorization: Bearer`, 브라우저는 `HttpOnly; SameSite=Strict` 쿠키를 써요. 토큰은 상수 시간으로 비교하고, 로그인 후에는 주소창에서 지워요 |
+| **DNS rebinding** | `Host` 헤더가 루프백 리스너 주소가 아니면 421로 거부해요. 스캐너에서 막았던 공격이 이번엔 대시보드를 노리는 경우예요 |
+| 대상이 정한 문자열(타이틀 등) | `html/template`의 문맥별 자동 이스케이프에 더해, CSP로 인라인 스크립트와 인라인 스타일을 금지해요. 차트도 서버에서 SVG로 그려서 외부 스크립트를 쓰지 않아요 |
+| 상태 변경, CSRF | 모든 엔드포인트가 GET이고 읽기 전용이에요 |
+| 느린 클라이언트 | `ReadHeaderTimeout` 등 서버 타임아웃을 걸어 slowloris를 막아요 |
+| 토큰 파일 | `<db>.token`(0600)에 저장해서 재시작해도 유지돼요. 다른 사용자가 읽을 수 있으면 실행을 거부해요 |
+
+API 목록은 `/api/v1/scopes`, `/api/v1/scopes/{name}/snapshots`, `/api/v1/snapshots/{id}`, `/api/v1/snapshots/{id}/diff?base=`, `/api/v1/scopes/{name}/burp`예요.
+
+## Burp Suite 확장
+
+`burp/`에 있는 Montoya API 확장이에요. Java 17 이상이 필요해요.
+
+```bash
+make burp    # burp/build/libs/mangwon-burp.jar
+```
+
+Burp에서 **Extensions → Installed → Add → Java**로 jar를 추가하고, `mangwon` 탭에서 `mangwon serve`의 주소와 토큰(`<db>.token` 파일 내용)을 입력하세요.
+
+| 버튼 | 동작 | 에디션 |
+|---|---|---|
+| Apply scope & pin hosts | 최신 스냅샷에서 검증된 웹 대상을 Burp 스코프에 넣어요. 그리고 호스트명을 mangwon이 실제로 접속했던 IP로 고정해서, Burp 안에서도 IP pinning이 유지돼요. 사용자가 원래 갖고 있던 DNS 재정의 설정은 그대로 두고 병합해요 | 둘 다 |
+| Send to Repeater | 선택한 대상의 요청을 Repeater에 준비만 해요. 사용자가 Send를 누르기 전에는 아무 요청도 나가지 않아요 | 둘 다 |
+| Start active audit | 확인 대화상자를 거친 뒤, Burp 스코프 안에 있는 대상만 능동 스캔해요 | Professional만 |
+
+확장에도 보안 장치를 넣었어요.
+- **토큰 유출 방지**: 서버 주소는 루프백만 허용하고, 모든 프록시를 우회해요. 토큰이 이 PC를 벗어나지 않아요.
+- **Swing HTML 렌더링 차단**: Swing 라벨은 `<html>`로 시작하는 텍스트를 HTML로 렌더링해요. 대상이 정한 페이지 타이틀이 Burp 화면에서 외부 이미지를 불러와 테스터를 노출시킬 수 있어서, 표와 상태 표시줄에서 `html.disable`을 켰어요. 일반 Swing은 실제로 HTML로 렌더링한다는 대조 테스트도 함께 넣었어요.
+- **설정 형식 검증**: 호스트명 고정은 Burp 프로젝트 설정 JSON으로만 할 수 있는데, PortSwigger가 이 형식의 스키마를 공개하지 않아요. 그래서 가져온 뒤 다시 내보내서 **실제로 적용됐는지 확인**하고, 적용되지 않았으면 사용자에게 알려요.
+
 ## 테스트
 
 ```bash
@@ -199,6 +247,8 @@ make live    # 실제 crt.sh, subfinder 소스, 공개 DNS, example.com 질의 (
 | 로컬 서버 | 로컬 DNS 서버(UDP·TCP)로 CNAME 체인, 체인 밖 레코드 무시, NXDOMAIN, SERVFAIL 시 다른 리졸버 재시도, 잘린 응답의 TCP 재질의를 실제 프로토콜로 재현. `httptest`로 IP pinning, 다음 승인 IP로의 대체 접속, SNI, 리다이렉트 미추적, 소켓 주소 검사 차단, EUC-KR 타이틀을 네트워크 없이 재현 |
 | 뮤테이션 확인 | `Dialer.Control`을 끄거나, 프록시를 환경 변수에서 읽게 바꾸거나, CNAME 체인 필터를 끄거나, Markdown 이스케이프를 끄면 해당 테스트가 실제로 실패하는지 확인 |
 | Golden file | 리포트 출력을 `testdata/`에 저장하고 비교 (`go test ./internal/report/ -update`) |
+| 대시보드 | Host 헤더 검사(뮤테이션 확인 포함), 인증 경로별 응답, 쿠키 속성, 보안 헤더, 적대적 타이틀의 HTML 이스케이프, API 응답 형식 |
+| Burp 확장 (JUnit) | 실제 `mangwon serve` 응답을 저장한 픽스처로 Go와 Java 사이의 JSON 계약 확인, 루프백 URL 검증, DNS 재정의 병합과 검증, Swing HTML 차단(일반 Swing 대조군 포함), 동적 프록시로 만든 가짜 Montoya API로 초기화 스모크 테스트 |
 
 ## 프로젝트 구조
 
@@ -215,6 +265,9 @@ internal/
   store/              Store interface
     sqlite/           구현 + embed 마이그레이션
   diff/  report/  cli/  model/  version/
+  burp/               Burp 내보내기 (스코프 규칙 + 호스트명 고정)
+  server/             대시보드와 API (templates/, static/ 포함)
+burp/                 Burp Suite 확장 (Java, Montoya API, Gradle)
 ```
 
 ## 로드맵
@@ -225,10 +278,12 @@ internal/
 - [ ] 취약점 스캔 ([nuclei](https://github.com/projectdiscovery/nuclei))
 - [ ] 서브도메인 탈취 후보 탐지 (CNAME + NXDOMAIN)
 - [ ] CDN/WAF 태깅, 결과 알림(Slack/웹훅)
+- [ ] 대시보드에서 스캔 실행 (쓰기 기능이라 CSRF 방어와 동시 실행 제어가 필요해요)
 
 ## 알려진 한계
 
 - 바이너리 크기가 약 38MB입니다. 대부분 subfinder가 끌어오는 projectdiscovery 의존성입니다.
+- Burp 확장은 단위 테스트와 가짜 Montoya API로만 검증했어요. 실제 Burp GUI에 로드해서 확인하는 테스트는 자동화하지 못했어요.
 - GitHub은 Markdown 안의 맨 URL 텍스트를 자동으로 링크로 만듭니다. 리포트는 `[라벨](url)` 형태의 위장 링크를 막지만, 페이지 타이틀에 들어 있는 맨 URL이 클릭 가능해지는 것까지는 막지 못합니다.
 
 ## License

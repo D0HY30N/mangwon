@@ -86,7 +86,10 @@ func lineChart(labels []string, ss []series) template.HTML {
 			fmt.Fprintf(&b, `<text class="axis" x="%.1f" y="%d" text-anchor="middle">%s</text>`, x(i), chartH-8, html.EscapeString(l))
 		}
 	}
-	for _, s := range ss {
+	// Draw in reverse so the first series ends up on top: where values are
+	// equal, it would otherwise be hidden under the others.
+	for n := len(ss) - 1; n >= 0; n-- {
+		s := ss[n]
 		pts := make([]string, len(s.Values))
 		for i, v := range s.Values {
 			pts[i] = fmt.Sprintf("%.1f,%.1f", x(i), y(v))
