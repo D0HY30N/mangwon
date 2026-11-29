@@ -5,6 +5,7 @@ go 1.26.0
 require (
 	github.com/projectdiscovery/httpx v1.12.0
 	github.com/projectdiscovery/wappalyzergo v0.2.96
+	github.com/spf13/cobra v1.10.2
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/time v0.16.0
 	modernc.org/sqlite v1.63.0
@@ -19,12 +20,14 @@ require (
 	github.com/go-sourcemap/sourcemap v2.1.3+incompatible // indirect
 	github.com/google/certificate-transparency-go v1.3.3 // indirect
 	github.com/hbakhtiyor/strsim v0.0.0-20190107154042-4d2bbb273edf // indirect
+	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/logrusorgru/aurora v2.0.3+incompatible // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect
 	github.com/projectdiscovery/rawhttp v0.1.92 // indirect
 	github.com/projectdiscovery/tlsx v1.4.0 // indirect
 	github.com/projectdiscovery/useragent v0.0.109 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
+	github.com/spf13/pflag v1.0.10 // indirect
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
