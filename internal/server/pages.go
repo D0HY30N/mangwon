@@ -98,6 +98,27 @@ var funcs = template.FuncMap{
 		return obs[:min(n, len(obs))]
 	},
 	"more": func(n int, obs []model.Observation) int { return max(0, len(obs)-n) },
+	// confirmed and suspects split removals: possibly false ones (their
+	// sources failed) can number in the thousands after an outage and are
+	// shown folded away.
+	"confirmed": func(cs []diff.Change) []diff.Change {
+		var out []diff.Change
+		for _, c := range cs {
+			if c.Suspect == "" {
+				out = append(out, c)
+			}
+		}
+		return out
+	},
+	"suspects": func(cs []diff.Change) []diff.Change {
+		var out []diff.Change
+		for _, c := range cs {
+			if c.Suspect != "" {
+				out = append(out, c)
+			}
+		}
+		return out
+	},
 	"suspect": func(cs []diff.Change) int {
 		n := 0
 		for _, c := range cs {

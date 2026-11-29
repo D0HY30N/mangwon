@@ -11,7 +11,7 @@
 {{if .Older}}
 <p class="compare">Compare with:
   {{$id := .Doc.Snapshot.ID}}
-  {{range .Older}}<a href="/snapshots/{{$id}}?base={{.ID}}">#{{.ID}}</a>{{if .Degraded}}<sup class="muted">degraded</sup>{{end}} {{end}}
+  {{range .Older}}<a href="/snapshots/{{$id}}?base={{.ID}}">#{{.ID}}</a>{{if .Degraded}} <span class="badge warn small">degraded</span>{{end}} {{end}}
   <a href="/snapshots/{{$id}}">(automatic)</a>
 </p>
 {{end}}

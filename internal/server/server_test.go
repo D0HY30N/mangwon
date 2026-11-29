@@ -34,7 +34,7 @@ func obs(value string, state model.ProbeState, http ...model.HTTPResult) model.O
 
 // newTestServer fills a real SQLite database with two snapshots of "acme".
 // The returned function adds another completed snapshot later.
-func newTestServer(t *testing.T) (http.Handler, func(day int, o ...model.Observation)) {
+func newTestServer(t *testing.T) (http.Handler, func(day int, sourceFailed bool, o ...model.Observation)) {
 	t.Helper()
 	ctx := context.Background()
 	db, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "mangwon.db"))
@@ -43,16 +43,20 @@ func newTestServer(t *testing.T) (http.Handler, func(day int, o ...model.Observa
 	}
 	t.Cleanup(func() { db.Close() })
 	t0 := time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
-	scan := func(day int, o ...model.Observation) {
+	scan := func(day int, sourceFailed bool, o ...model.Observation) {
 		s, _ := db.CreateSnapshot(ctx, "acme", "hash", t0.Add(time.Duration(day)*24*time.Hour))
 		if err := db.SaveObservations(ctx, s, o); err != nil {
 			t.Fatal(err)
 		}
-		db.SaveCollectorRuns(ctx, s.ID, []model.CollectorRun{{Collector: "crtsh", Domain: "example.com", Found: len(o)}})
+		run := model.CollectorRun{Collector: "crtsh", Domain: "example.com", Found: len(o)}
+		if sourceFailed {
+			run.Error = "502"
+		}
+		db.SaveCollectorRuns(ctx, s.ID, []model.CollectorRun{run})
 		db.FinishSnapshot(ctx, s.ID, model.SnapshotCompleted, t0.Add(time.Duration(day)*24*time.Hour+time.Minute))
 	}
-	scan(0, obs("www.example.com", model.ProbeAlive, model.HTTPResult{URL: "https://www.example.com", IP: "192.0.2.10", StatusCode: 200, Title: "Home"}))
-	scan(1,
+	scan(0, false, obs("www.example.com", model.ProbeAlive, model.HTTPResult{URL: "https://www.example.com", IP: "192.0.2.10", StatusCode: 200, Title: "Home"}))
+	scan(1, false,
 		obs("www.example.com", model.ProbeAlive, model.HTTPResult{URL: "https://www.example.com", IP: "192.0.2.10", StatusCode: 200, Title: xss}),
 		obs("admin.example.com", model.ProbeAlive, model.HTTPResult{URL: "https://admin.example.com:8443", IP: "192.0.2.20", StatusCode: 401}),
 		obs("vpn.corp.example.com", model.ProbeSkipped),
@@ -301,12 +305,27 @@ func TestConfigValidation(t *testing.T) {
 
 func TestAssetHistoryShowsAbsences(t *testing.T) {
 	h, scan := newTestServer(t)
-	scan(2, obs("www.example.com", model.ProbeAlive)) // admin.example.com is gone in #3
+	scan(2, false, obs("www.example.com", model.ProbeAlive)) // admin.example.com is gone in #3
 	b := body(t, do(t, h, req{path: "/scopes/acme/assets/admin.example.com", cookie: token}))
 	if !strings.Contains(b, "not seen in this snapshot") || !strings.Contains(b, "#3") {
 		t.Errorf("history should list #3 as a snapshot without the asset:\n%s", b)
 	}
 	if strings.Contains(b, `href="/snapshots/1"`) {
 		t.Error("snapshots before the asset was first seen should not be listed")
+	}
+}
+
+func TestSuspectRemovalsAreFolded(t *testing.T) {
+	h, scan := newTestServer(t)
+	if b := body(t, do(t, h, req{path: "/snapshots/2", cookie: token})); strings.Contains(b, "<details") {
+		t.Fatal("snapshot 2 has no suspect removals, so nothing should be folded")
+	}
+	scan(2, true) // crt.sh fails and reports nothing: every removal is possibly false
+	b := body(t, do(t, h, req{path: "/snapshots/3", cookie: token}))
+	if !strings.Contains(b, `<details class="suspects">`) || !strings.Contains(b, "3 possibly false removals") {
+		t.Errorf("suspect removals should be folded with a count:\n%s", b)
+	}
+	if !strings.Contains(b, "No confirmed changes.") {
+		t.Error("with only suspect removals, the main table should say there are no confirmed changes")
 	}
 }

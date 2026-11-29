@@ -9,7 +9,7 @@
   <table class="data">
     <thead><tr><th>Snapshot</th><th>Date</th><th>State</th><th>IPs</th><th>CNAME</th><th>Web</th><th>Sources</th></tr></thead>
     <tbody>{{range .Rows}}<tr{{if not .Seen}} class="absent"{{end}}>
-      <td><a href="/snapshots/{{.Snapshot.ID}}">#{{.Snapshot.ID}}</a>{{if .Snapshot.Degraded}}<sup class="muted">degraded</sup>{{end}}</td>
+      <td><a href="/snapshots/{{.Snapshot.ID}}">#{{.Snapshot.ID}}</a>{{if .Snapshot.Degraded}} <span class="badge warn small">degraded</span>{{end}}</td>
       <td>{{ts .Snapshot.StartedAt}}</td>
       {{if .Seen}}
       <td>{{template "state" .Obs.ProbeState}}</td>

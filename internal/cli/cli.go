@@ -4,6 +4,7 @@
 //	mangwon diff      --scope NAME         compare the latest snapshot with its baseline
 //	mangwon report    --scope NAME         render a snapshot as Markdown or JSON
 //	mangwon snapshots --scope NAME         list stored snapshots
+//	mangwon serve                          read-only dashboard and API on localhost
 //	mangwon version
 //
 // Results go to stdout and logs to stderr, so `mangwon report ... > out.md`
@@ -131,7 +132,7 @@ Only scan assets you own or have written permission to test.`,
 	pf.StringVar(&a.logLevel, "log-level", "info", "debug, info, warn or error")
 	pf.StringVar(&a.logFormat, "log-format", "text", "text or json (logs go to stderr)")
 
-	root.AddCommand(a.scanCmd(), a.diffCmd(), a.reportCmd(), a.snapshotsCmd(), a.versionCmd())
+	root.AddCommand(a.scanCmd(), a.diffCmd(), a.reportCmd(), a.snapshotsCmd(), a.serveCmd(), a.versionCmd())
 	return root
 }
 

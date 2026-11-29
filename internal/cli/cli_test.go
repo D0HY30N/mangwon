@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -306,5 +307,111 @@ func TestOutageThenRecoveryIsQuiet(t *testing.T) {
 	_, out, _ = e.mangwon(ctx, "diff", "--scope", "acme")
 	if !strings.Contains(out, "i skipped #2 as baseline: degraded runs under-report") {
 		t.Errorf("diff should explain the skipped baseline:\n%s", out)
+	}
+}
+
+// syncBuffer lets the test read serve's output while it is still running.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+func TestServe(t *testing.T) {
+	e := newEnv(t)
+	if code, out, _ := e.mangwon(context.Background(), "scan", "-s", e.scope()); code != exitOK {
+		t.Fatalf("scan: %d\n%s", code, out)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var stdout, stderr syncBuffer
+	done := make(chan int, 1)
+	go func() {
+		done <- run(ctx, []string{"--db", filepath.Join(e.dir, "mangwon.db"), "--log-level", "warn", "serve", "--listen", "127.0.0.1:0"},
+			&stdout, &stderr, e.world.deps())
+	}()
+
+	var url string
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if _, after, ok := strings.Cut(stdout.String(), "Dashboard: "); ok {
+			url, _, _ = strings.Cut(after, "\n")
+			break
+		}
+	}
+	if url == "" {
+		t.Fatalf("serve did not print its URL; stderr:\n%s", stderr.String())
+	}
+	base, tok, _ := strings.Cut(url, "/?token=")
+
+	req, _ := http.NewRequest(http.MethodGet, base+"/api/v1/scopes", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("API: %v, %v", resp, err)
+	}
+	resp.Body.Close()
+
+	saved, err := os.ReadFile(filepath.Join(e.dir, "mangwon.db.token"))
+	if err != nil || strings.TrimSpace(string(saved)) != tok {
+		t.Fatalf("token file = %q, %v; want the printed token", saved, err)
+	}
+	if info, _ := os.Stat(filepath.Join(e.dir, "mangwon.db.token")); info.Mode().Perm() != 0o600 {
+		t.Errorf("token file mode = %v, want 0600", info.Mode().Perm())
+	}
+
+	cancel() // Ctrl+C
+	select {
+	case code := <-done:
+		if code != exitOK || !strings.Contains(stdout.String(), "Stopped.") {
+			t.Errorf("serve exit %d after graceful shutdown\n%s%s", code, stdout.String(), stderr.String())
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("serve did not stop on cancellation")
+	}
+}
+
+func TestServeRefusesNonLoopback(t *testing.T) {
+	for _, addr := range []string{":7878", "0.0.0.0:7878", "192.168.1.5:7878", "example.com:7878", "[::]:7878"} {
+		if err := checkLoopback(addr); err == nil {
+			t.Errorf("checkLoopback(%q) accepted a non-loopback address", addr)
+		}
+	}
+	for _, addr := range []string{"127.0.0.1:7878", "localhost:0", "[::1]:7878", "127.0.0.2:80"} {
+		if err := checkLoopback(addr); err != nil {
+			t.Errorf("checkLoopback(%q) = %v", addr, err)
+		}
+	}
+}
+
+func TestTokenFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "x.token")
+	first, err := loadOrCreateToken(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := loadOrCreateToken(path, false); again != first {
+		t.Error("the token must survive restarts")
+	}
+	if rotated, _ := loadOrCreateToken(path, true); rotated == first {
+		t.Error("--rotate-token must replace the token")
+	}
+	os.Chmod(path, 0o644)
+	if _, err := loadOrCreateToken(path, false); err == nil || !strings.Contains(err.Error(), "other users") {
+		t.Errorf("a world-readable token file must be refused, got %v", err)
+	}
+	os.WriteFile(path, []byte("short\n"), 0o600)
+	if _, err := loadOrCreateToken(path, false); err == nil {
+		t.Error("a too-short token must be refused")
 	}
 }

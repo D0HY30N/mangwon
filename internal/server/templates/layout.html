@@ -37,16 +37,27 @@
   {{if .ScopeChanged}}<p class="note warn"><code>scope.yaml</code> changed between these snapshots; some differences may come from the scope, not the internet.</p>{{end}}
   {{range .FailedSources}}<p class="note warn">Source <code>{{.Collector}}</code> failed for <code>{{.Domain}}</code>: {{.Error}}</p>{{end}}
   {{$scope := .Head.ScopeName}}
-  {{if or .Added .Removed .Changed}}
+  {{if or .Added (confirmed .Removed) .Changed}}
   <table class="data">
     <thead><tr><th>Change</th><th>Asset</th><th>Details</th></tr></thead>
     <tbody>
     {{range firstC 200 .Added}}<tr><td><span class="badge added">added</span></td><td><a href="/scopes/{{$scope}}/assets/{{.Value}}">{{.Value}}</a></td><td>{{if .InScope}}{{template "state" .New.ProbeState}}{{else}}<span class="muted">out of scope</span>{{end}}</td></tr>{{end}}
-    {{range firstC 200 .Removed}}<tr><td><span class="badge removed">removed</span></td><td><a href="/scopes/{{$scope}}/assets/{{.Value}}">{{.Value}}</a></td><td>{{with .Suspect}}<span class="badge warn">possibly false</span> <span class="muted">{{.}}</span>{{end}}</td></tr>{{end}}
+    {{range firstC 200 (confirmed .Removed)}}<tr><td><span class="badge removed">removed</span></td><td><a href="/scopes/{{$scope}}/assets/{{.Value}}">{{.Value}}</a></td><td></td></tr>{{end}}
     {{range firstC 200 .Changed}}<tr><td><span class="badge changed">changed</span></td><td><a href="/scopes/{{$scope}}/assets/{{.Value}}">{{.Value}}</a></td><td><ul class="fields">{{range .Fields}}<li><code>{{.Field}}</code> <del>{{.Old}}</del> → <ins>{{.New}}</ins></li>{{end}}</ul></td></tr>{{end}}
     </tbody>
   </table>
-  {{with moreC 200 .Added .Removed .Changed}}<p class="muted">Long lists are cut at 200 rows each ({{.}} more); the JSON API has everything.</p>{{end}}
+  {{with moreC 200 .Added (confirmed .Removed) .Changed}}<p class="muted">Long lists are cut at 200 rows each ({{.}} more); the JSON API has everything.</p>{{end}}
+  {{else}}
+  <p class="muted">No confirmed changes.</p>
+  {{end}}
+  {{with suspects .Removed}}
+  <details class="suspects">
+    <summary>{{len .}} possibly false removals: every source that reported them failed or did not run in this snapshot</summary>
+    <table class="data">
+      <tbody>{{range firstC 200 .}}<tr><td><a href="/scopes/{{$scope}}/assets/{{.Value}}">{{.Value}}</a></td><td class="muted">{{.Suspect}}</td></tr>{{end}}</tbody>
+    </table>
+    {{with moreC 200 .}}<p class="muted">…and {{.}} more (see the JSON API).</p>{{end}}
+  </details>
   {{end}}
   {{end}}
 </section>

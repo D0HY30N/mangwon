@@ -71,7 +71,7 @@ svg .grid { stroke: var(--line); stroke-width: 1; }
 svg .axis { fill: var(--muted); font-size: 11px; }
 svg .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 svg .dot { stroke: var(--panel); stroke-width: 1.5; }
-svg .line.s1 { stroke: var(--s1); } svg .dot.s1 { fill: var(--s1); }
+svg .line.s1 { stroke: var(--s1); stroke-dasharray: 6 4; } /* dashed: stays visible where lines overlap */ svg .dot.s1 { fill: var(--s1); }
 svg .line.s2 { stroke: var(--s2); } svg .dot.s2 { fill: var(--s2); }
 svg .line.s3 { stroke: var(--s3); } svg .dot.s3 { fill: var(--s3); }
 .legend { color: var(--muted); font-size: 12px; margin: -4px 0 8px; }
@@ -79,3 +79,6 @@ svg .line.s3 { stroke: var(--s3); } svg .dot.s3 { fill: var(--s3); }
 .legend .key:first-child { margin-left: 0; }
 .key.s1 { background: var(--s1); } .key.s2 { background: var(--s2); } .key.s3 { background: var(--s3); }
 .error { text-align: center; padding: 48px 18px; }
+details.suspects { margin-top: 12px; }
+details.suspects summary { cursor: pointer; color: var(--warn); }
+.badge.small { font-size: 10.5px; padding: 0 6px; }
