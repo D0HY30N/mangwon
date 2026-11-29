@@ -1,0 +1,34 @@
+# asm scope file. Copy to scope.yaml (ignored by git) and edit.
+#
+# Assets outside this scope are recorded when discovered passively
+# (crt.sh, subfinder) but never receive an active request (DNS, HTTP).
+
+name: example
+
+# Must be set to true by you, and only for assets you own or have written
+# permission to test.
+authorized: false
+
+# Root domains. Every subdomain below them is in scope.
+domains:
+  - example.com
+
+# IP ranges you are authorized for. Resolved IPs inside these ranges are
+# always allowed, even private ones.
+cidrs:
+  - 192.0.2.0/24
+
+# Exclusions win over everything above.
+#   host         exact name only
+#   *.host       every name below host (not host itself)
+#   IP / CIDR    addresses never to touch
+exclude:
+  - legacy.example.com
+  - "*.corp.example.com"
+  - 192.0.2.5
+
+# When true, a host is probed only if all of its resolved IPs are inside
+# `cidrs` (useful when names point at shared CDN or SaaS infrastructure).
+# When false, any public IP is allowed; private/loopback/link-local IPs are
+# refused unless listed in `cidrs`.
+strict_ip: false
