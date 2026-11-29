@@ -151,7 +151,7 @@ func printScanSummary(w io.Writer, res pipeline.Result, d diff.Report) {
 	case d.FirstScan:
 		fmt.Fprintln(w, "First scan of this scope: no baseline to compare with yet.")
 	case d.Empty():
-		fmt.Fprintf(w, "No changes since snapshot #%d.\n", d.Base.ID)
+		fmt.Fprintf(w, "No changes since snapshot #%d%s.\n", d.Base.ID, baselineNote(d))
 	default:
 		suspect := 0
 		for _, c := range d.Removed {
@@ -159,9 +159,32 @@ func printScanSummary(w io.Writer, res pipeline.Result, d diff.Report) {
 				suspect++
 			}
 		}
-		fmt.Fprintf(w, "Changes since #%d: %d added, %d removed (%d possibly false), %d changed. Run `asm diff --scope %s` for details.\n",
-			d.Base.ID, len(d.Added), len(d.Removed), suspect, len(d.Changed), res.Snapshot.ScopeName)
+		fmt.Fprintf(w, "Changes since #%d%s: %d added, %d removed (%d possibly false), %d changed. Run `asm diff --scope %s` for details.\n",
+			d.Base.ID, baselineNote(d), len(d.Added), len(d.Removed), suspect, len(d.Changed), res.Snapshot.ScopeName)
 	}
+	if res.Snapshot.Degraded {
+		fmt.Fprintln(w, "This snapshot is degraded (a source failed) and will not be used as a baseline while a healthy one exists.")
+	}
+}
+
+// baselineNote explains a non-obvious baseline choice in one parenthesis.
+func baselineNote(d diff.Report) string {
+	switch {
+	case d.Base != nil && d.Base.Degraded:
+		return " (degraded: no snapshot with all sources healthy yet)"
+	case len(d.SkippedBaselines) > 0:
+		return " (skipped degraded " + snapshotIDs(d.SkippedBaselines) + ")"
+	}
+	return ""
+}
+
+// snapshotIDs renders [2 3] as "#2, #3".
+func snapshotIDs(ids []int64) string {
+	parts := make([]string, len(ids))
+	for i, id := range ids {
+		parts[i] = "#" + strconv.FormatInt(id, 10)
+	}
+	return strings.Join(parts, ", ")
 }
 
 func writeReports(dir string, doc report.Document) ([]string, error) {

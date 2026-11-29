@@ -33,6 +33,11 @@ type Store interface {
 	// LatestCompleted returns the newest completed snapshot of a scope with
 	// an ID below beforeID (pass 0 for no upper bound).
 	LatestCompleted(ctx context.Context, scopeName string, beforeID int64) (model.Snapshot, error)
+	// LatestHealthy is LatestCompleted restricted to snapshots in which every
+	// passive source succeeded: the preferred diff baseline, because a run
+	// with a failed source under-reports and makes the next run look like
+	// everything it missed was "added".
+	LatestHealthy(ctx context.Context, scopeName string, beforeID int64) (model.Snapshot, error)
 	ListSnapshots(ctx context.Context, scopeName string, limit int) ([]model.Snapshot, error)
 	// Observations returns a snapshot's observations sorted by kind, value.
 	Observations(ctx context.Context, snapshotID int64) ([]model.Observation, error)

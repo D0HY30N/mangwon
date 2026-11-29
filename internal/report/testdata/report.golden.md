@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Snapshot | #7 (completed) |
+| Snapshot | #7 (completed, degraded: a source failed) |
 | Started | 2026-11-29 09:00 UTC |
 | Duration | 4m30s |
 | Scope hash | `9f2c1e0b7a6d` |
@@ -18,7 +18,9 @@
 
 ## Changes
 
-Compared with snapshot #6 (2026-11-28 09:00 UTC): **1 added, 1 removed, 1 changed.**
+Compared with snapshot #5 (2026-11-28 09:00 UTC): **1 added, 1 removed, 1 changed.**
+
+> ℹ️ Skipped as baseline: #6. Degraded snapshots under-report because a passive source failed.
 
 > ⚠️ Source `subfinder` failed for `example.com` (subfinder: max enumeration time reached, partial results kept). Removals it alone reported are marked below.
 

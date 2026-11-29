@@ -16,7 +16,7 @@
 - **수집**: crt.sh 인증서 투명성 로그 + [subfinder](https://github.com/projectdiscovery/subfinder) (바이너리 호출이 아닌 Go 라이브러리로 연동)
 - **생존 확인**: [miekg/dns](https://github.com/miekg/dns)로 직접 구현한 DNS 리졸버(A/AAAA/CNAME 체인, 재시도, TCP 대체), 표준 라이브러리 `net/http`로 직접 구현한 HTTP 프로버 + [wappalyzergo](https://github.com/projectdiscovery/wappalyzergo)로 상태코드·타이틀·서버·기술스택 (EUC-KR 등 레거시 인코딩 자동 변환)
 - **스냅샷 저장**: 순수 Go SQLite 드라이버([modernc.org/sqlite](https://gitlab.com/cznic/sqlite)), cgo 없이 모든 OS로 크로스컴파일
-- **변화 감지**: 신규/삭제/변경 자산, CDN IP 순환 같은 노이즈 제거, 소스 장애로 인한 **거짓 삭제 표시**
+- **변화 감지**: 신규/삭제/변경 자산, CDN IP 순환 같은 노이즈 제거, 소스 장애로 인한 **거짓 삭제 표시**, 소스가 실패한 스냅샷은 기준선에서 제외
 - **출력**: Markdown(사람용), JSON(도구 연동용), `--fail-on-change` 종료 코드(cron·CI용)
 
 ## 동작 방식
@@ -87,6 +87,7 @@ erDiagram
 
 - **Asset**은 스냅샷이 바뀌어도 유지되는 정체성, **Observation**은 특정 스냅샷에서 본 상태입니다. diff는 Observation끼리 비교합니다.
 - **완료된 스냅샷만** diff 기준선이 됩니다. 중단된 스캔이 기준이 되면 도달하지 못한 자산이 전부 "삭제됨"으로 보이기 때문입니다.
+- 그중에서도 **모든 수동 소스가 성공한(healthy) 스냅샷**을 우선합니다. 소스가 실패한 스냅샷(degraded)은 결과가 덜 나오므로, 이를 기준으로 삼으면 소스 복구 후 돌아온 자산이 전부 "추가됨"으로 보입니다. degraded 여부는 저장하지 않고 수집기 실행 기록(`collector_runs`)에서 계산합니다.
 
 ## 설치
 

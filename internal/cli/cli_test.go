@@ -276,3 +276,35 @@ func TestSourceOutageDoesNotRaiseAlarm(t *testing.T) {
 		t.Errorf("diff should say how many were left out:\n%s", out)
 	}
 }
+
+// The exact sequence seen in a real run: healthy scan, source outage,
+// recovery. Neither the outage nor the recovery may raise an alarm.
+func TestOutageThenRecoveryIsQuiet(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	if code, out, _ := e.asm(ctx, "scan", "-s", e.scope()); code != exitOK {
+		t.Fatalf("scan 1: exit %d\n%s", code, out)
+	}
+	healthy := e.world.hosts
+
+	e.world.hosts, e.world.fail = nil, errors.New("upstream 502")
+	code, out, _ := e.asm(ctx, "scan", "-s", e.scope(), "--fail-on-change")
+	if code != exitOK || !strings.Contains(out, "This snapshot is degraded") {
+		t.Fatalf("scan 2 (outage): exit %d\n%s", code, out)
+	}
+
+	e.world.hosts, e.world.fail = healthy, nil
+	code, out, _ = e.asm(ctx, "scan", "-s", e.scope(), "--fail-on-change")
+	if code != exitOK || !strings.Contains(out, "No changes since snapshot #1 (skipped degraded #2).") {
+		t.Fatalf("scan 3 (recovered): exit %d, want 0 and a comparison with #1\n%s", code, out)
+	}
+
+	_, out, _ = e.asm(ctx, "snapshots", "--scope", "acme")
+	if !strings.Contains(out, "SOURCES") || strings.Count(out, "degraded") != 1 {
+		t.Errorf("snapshots should mark exactly one run degraded:\n%s", out)
+	}
+	_, out, _ = e.asm(ctx, "diff", "--scope", "acme")
+	if !strings.Contains(out, "i skipped #2 as baseline: degraded runs under-report") {
+		t.Errorf("diff should explain the skipped baseline:\n%s", out)
+	}
+}

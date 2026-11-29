@@ -295,7 +295,13 @@ func nullJSON(v any, isNil bool) (sql.NullString, error) {
 	return sql.NullString{String: string(b), Valid: true}, nil
 }
 
-const snapshotCols = `id, scope_name, scope_hash, started_at, finished_at, status`
+// degradedExpr is true when any passive source failed in the snapshot. It is
+// derived from collector_runs rather than stored, so it can never drift from
+// the runs it summarizes. The collector_runs primary key starts with
+// snapshot_id, so this EXISTS is an index lookup.
+const degradedExpr = `EXISTS (SELECT 1 FROM collector_runs r WHERE r.snapshot_id = snapshots.id AND r.error IS NOT NULL)`
+
+const snapshotCols = `id, scope_name, scope_hash, started_at, finished_at, status, ` + degradedExpr
 
 // rowScanner is satisfied by both *sql.Row and *sql.Rows.
 type rowScanner interface{ Scan(dest ...any) error }
@@ -306,7 +312,7 @@ func scanSnapshot(r rowScanner) (model.Snapshot, error) {
 		started  string
 		finished sql.NullString
 	)
-	if err := r.Scan(&snap.ID, &snap.ScopeName, &snap.ScopeHash, &started, &finished, &snap.Status); err != nil {
+	if err := r.Scan(&snap.ID, &snap.ScopeName, &snap.ScopeHash, &started, &finished, &snap.Status, &snap.Degraded); err != nil {
 		return model.Snapshot{}, err
 	}
 	var err error
@@ -344,6 +350,19 @@ func (s *DB) LatestCompleted(ctx context.Context, scopeName string, beforeID int
 	snap, err := scanSnapshot(s.db.QueryRowContext(ctx, `
 		SELECT `+snapshotCols+` FROM snapshots
 		WHERE scope_name = ? AND status = 'completed' AND id < ?
+		ORDER BY id DESC LIMIT 1`, scopeName, beforeID))
+	return snap, notFound(err)
+}
+
+// LatestHealthy implements store.Store: like LatestCompleted, but skips
+// snapshots in which a passive source failed.
+func (s *DB) LatestHealthy(ctx context.Context, scopeName string, beforeID int64) (model.Snapshot, error) {
+	if beforeID <= 0 {
+		beforeID = 1<<63 - 1
+	}
+	snap, err := scanSnapshot(s.db.QueryRowContext(ctx, `
+		SELECT `+snapshotCols+` FROM snapshots
+		WHERE scope_name = ? AND status = 'completed' AND id < ? AND NOT `+degradedExpr+`
 		ORDER BY id DESC LIMIT 1`, scopeName, beforeID))
 	return snap, notFound(err)
 }

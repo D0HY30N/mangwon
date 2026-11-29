@@ -253,3 +253,41 @@ func TestIPBlockedStateIsStorable(t *testing.T) {
 		t.Fatal("schema CHECK must reject unknown probe states")
 	}
 }
+
+func TestDegradedSnapshotsAndLatestHealthy(t *testing.T) {
+	db, _ := open(t)
+	mk := func(failed bool) int64 {
+		s, _ := db.CreateSnapshot(ctx, "acme", "h", t0)
+		run := model.CollectorRun{Collector: "crtsh", Domain: "example.com"}
+		if failed {
+			run.Error = "502"
+		}
+		if err := db.SaveCollectorRuns(ctx, s.ID, []model.CollectorRun{run, {Collector: "subfinder", Domain: "example.com"}}); err != nil {
+			t.Fatal(err)
+		}
+		db.FinishSnapshot(ctx, s.ID, model.SnapshotCompleted, t0)
+		return s.ID
+	}
+	healthy := mk(false)
+	degraded := mk(true)
+
+	if s, _ := db.GetSnapshot(ctx, degraded); !s.Degraded {
+		t.Error("a snapshot with a failed source must be Degraded")
+	}
+	if s, _ := db.GetSnapshot(ctx, healthy); s.Degraded {
+		t.Error("a snapshot whose sources all succeeded must not be Degraded")
+	}
+	if got, err := db.LatestHealthy(ctx, "acme", 0); err != nil || got.ID != healthy {
+		t.Fatalf("LatestHealthy = %d, %v; want %d", got.ID, err, healthy)
+	}
+	if got, _ := db.LatestCompleted(ctx, "acme", 0); got.ID != degraded {
+		t.Fatalf("LatestCompleted = %d, want %d (it does not skip degraded runs)", got.ID, degraded)
+	}
+	if _, err := db.LatestHealthy(ctx, "acme", healthy); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("no healthy snapshot before the first: err = %v", err)
+	}
+	list, _ := db.ListSnapshots(ctx, "acme", 10)
+	if len(list) != 2 || !list[0].Degraded || list[1].Degraded {
+		t.Errorf("ListSnapshots degraded flags = %+v", list)
+	}
+}

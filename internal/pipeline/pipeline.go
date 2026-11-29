@@ -175,6 +175,11 @@ func Run(ctx context.Context, cfg Config) (res Result, err error) {
 		return res, err
 	}
 	res.Collectors = stats
+	for _, run := range stats {
+		if run.Error != "" {
+			res.Snapshot.Degraded = true
+		}
+	}
 
 	obs := observations(snap.ID, entries)
 	res.Stats = summarize(entries)

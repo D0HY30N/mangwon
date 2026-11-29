@@ -29,8 +29,8 @@ var update = flag.Bool("update", false, "rewrite golden files")
 var (
 	t0   = time.Date(2026, 11, 29, 9, 0, 0, 0, time.UTC)
 	t1   = t0.Add(4*time.Minute + 30*time.Second)
-	head = model.Snapshot{ID: 7, ScopeName: "acme", ScopeHash: "9f2c1e0b7a6d5c4b3a29", StartedAt: t0, FinishedAt: &t1, Status: model.SnapshotCompleted}
-	base = model.Snapshot{ID: 6, ScopeName: "acme", ScopeHash: "9f2c1e0b7a6d5c4b3a29", StartedAt: t0.Add(-24 * time.Hour), Status: model.SnapshotCompleted}
+	head = model.Snapshot{ID: 7, ScopeName: "acme", ScopeHash: "9f2c1e0b7a6d5c4b3a29", StartedAt: t0, FinishedAt: &t1, Status: model.SnapshotCompleted, Degraded: true}
+	base = model.Snapshot{ID: 5, ScopeName: "acme", ScopeHash: "9f2c1e0b7a6d5c4b3a29", StartedAt: t0.Add(-24 * time.Hour), Status: model.SnapshotCompleted}
 )
 
 const hostileTitle = "Login | <script>alert(1)</script> [click](http://evil.test) *now*\n# fake heading"
@@ -68,7 +68,7 @@ func fixture() Document {
 
 	obs := []model.Observation{admin, internal, old, vpn, www}
 	d := diff.Compare(diff.Input{
-		Base: &base, Head: head, HeadRuns: runs,
+		Base: &base, Head: head, HeadRuns: runs, Skipped: []int64{6},
 		BaseObs: []model.Observation{wasOld, internal, old, vpn, staging},
 		HeadObs: obs,
 	}, diff.Options{})
@@ -180,7 +180,7 @@ func TestJSON(t *testing.T) {
 	if err := json.Unmarshal(buf.Bytes(), &back); err != nil {
 		t.Fatalf("output is not valid JSON: %v", err)
 	}
-	if back.Snapshot.ID != 7 || len(back.Assets) != 5 || back.Diff.Base.ID != 6 || len(back.Diff.Removed) != 1 {
+	if back.Snapshot.ID != 7 || len(back.Assets) != 5 || back.Diff.Base.ID != 5 || len(back.Diff.Removed) != 1 {
 		t.Errorf("round trip lost data: %+v", back.Snapshot)
 	}
 	if back.Diff.Removed[0].Suspect == "" {

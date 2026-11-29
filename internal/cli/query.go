@@ -79,6 +79,12 @@ func printDiff(w io.Writer, r diff.Report) {
 	if r.ScopeChanged {
 		fmt.Fprintln(w, "! scope.yaml changed between these snapshots")
 	}
+	if len(r.SkippedBaselines) > 0 {
+		fmt.Fprintf(w, "i skipped %s as baseline: degraded runs under-report because a passive source failed\n", snapshotIDs(r.SkippedBaselines))
+	}
+	if r.Base != nil && r.Base.Degraded {
+		fmt.Fprintf(w, "! baseline #%d is itself degraded (no healthy snapshot yet): some additions may be assets returning after an outage\n", r.Base.ID)
+	}
 	for _, s := range r.FailedSources {
 		fmt.Fprintf(w, "! source %s failed for %s: %s\n", s.Collector, s.Domain, strconv.Quote(s.Error))
 	}
@@ -198,13 +204,17 @@ func (a *app) snapshotsCmd() *cobra.Command {
 			}
 			// tabwriter aligns columns, like `docker ps`.
 			tw := tabwriter.NewWriter(a.stdout, 0, 0, 2, ' ', 0)
-			fmt.Fprintln(tw, "ID\tSTATUS\tSTARTED\tDURATION\tSCOPE HASH")
+			fmt.Fprintln(tw, "ID\tSTATUS\tSOURCES\tSTARTED\tDURATION\tSCOPE HASH")
 			for _, s := range list {
 				dur := "-"
 				if s.FinishedAt != nil {
 					dur = s.FinishedAt.Sub(s.StartedAt).Round(time.Second).String()
 				}
-				fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s\n", s.ID, s.Status, s.StartedAt.Format("2006-01-02 15:04"), dur, s.ScopeHash[:min(12, len(s.ScopeHash))])
+				sources := "ok"
+				if s.Degraded {
+					sources = "degraded"
+				}
+				fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s\t%s\n", s.ID, s.Status, sources, s.StartedAt.Format("2006-01-02 15:04"), dur, s.ScopeHash[:min(12, len(s.ScopeHash))])
 			}
 			return tw.Flush()
 		},

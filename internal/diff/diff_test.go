@@ -280,3 +280,52 @@ func TestHasConfirmedChanges(t *testing.T) {
 		t.Fatal("an addition is always a confirmed change")
 	}
 }
+
+func TestLoadPrefersHealthyBaseline(t *testing.T) {
+	ctx := context.Background()
+	db, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "asm.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	t0 := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	full := []model.Observation{host("www.example.com", model.ProbeAlive, "crtsh"), host("api.example.com", model.ProbeAlive, "crtsh")}
+	scan := func(crtshFails bool, obs []model.Observation) int64 {
+		s, _ := db.CreateSnapshot(ctx, "acme", "h1", t0)
+		db.SaveObservations(ctx, s, obs)
+		run := model.CollectorRun{Collector: "crtsh", Domain: "example.com"}
+		if crtshFails {
+			run.Error = "502"
+		}
+		db.SaveCollectorRuns(ctx, s.ID, []model.CollectorRun{run})
+		db.FinishSnapshot(ctx, s.ID, model.SnapshotCompleted, t0)
+		return s.ID
+	}
+
+	// Outage first: no healthy snapshot exists, so the degraded one is used and flagged.
+	outage := scan(true, nil)
+	back := scan(false, full)
+	r, err := Load(ctx, db, 0, back, Options{})
+	if err != nil || r.Base.ID != outage || !r.Base.Degraded || len(r.Added) != 2 {
+		t.Fatalf("fallback: base %+v, added %d, %v", r.Base, len(r.Added), err)
+	}
+
+	// Healthy, outage, recovered: the outage is skipped and nothing changed.
+	outage2 := scan(true, nil)
+	again := scan(false, full)
+	r, err = Load(ctx, db, 0, again, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Base.ID != back || r.Base.Degraded || !slices.Equal(r.SkippedBaselines, []int64{outage2}) {
+		t.Fatalf("base = %d (degraded %v), skipped %v; want %d, skipped [%d]", r.Base.ID, r.Base.Degraded, r.SkippedBaselines, back, outage2)
+	}
+	if !r.Empty() {
+		t.Fatalf("recovery after an outage must not look like change: added %v, removed %v", values(r.Added), values(r.Removed))
+	}
+
+	// An explicit base is honored even if degraded.
+	if r, err := Load(ctx, db, outage2, again, Options{}); err != nil || r.Base.ID != outage2 || len(r.SkippedBaselines) != 0 {
+		t.Fatalf("explicit base: %+v, %v", r.Base, err)
+	}
+}

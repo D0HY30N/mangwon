@@ -58,9 +58,13 @@ type Report struct {
 	// additions and removals may come from the scope, not the internet.
 	ScopeChanged  bool                 `json:"scope_changed"`
 	FailedSources []model.CollectorRun `json:"failed_sources,omitempty"`
-	Added         []Change             `json:"added"`
-	Removed       []Change             `json:"removed"`
-	Changed       []Change             `json:"changed"`
+	// SkippedBaselines lists newer completed snapshots passed over as the
+	// baseline because a source failed in them. If Base.Degraded is true,
+	// no healthy snapshot existed and the newest completed one was used.
+	SkippedBaselines []int64  `json:"skipped_baselines,omitempty"`
+	Added            []Change `json:"added"`
+	Removed          []Change `json:"removed"`
+	Changed          []Change `json:"changed"`
 }
 
 // Empty reports whether nothing changed.
@@ -95,6 +99,7 @@ type Input struct {
 	Head     model.Snapshot
 	HeadObs  []model.Observation
 	HeadRuns []model.CollectorRun
+	Skipped  []int64 // degraded snapshots between Base and Head that were not used
 }
 
 type key struct {
@@ -113,7 +118,7 @@ func index(obs []model.Observation) map[key]*model.Observation {
 
 // Compare diffs two snapshots. Results are sorted by asset value.
 func Compare(in Input, opts Options) Report {
-	r := Report{Head: in.Head, Base: in.Base, FirstScan: in.Base == nil}
+	r := Report{Head: in.Head, Base: in.Base, FirstScan: in.Base == nil, SkippedBaselines: in.Skipped}
 	for _, run := range in.HeadRuns {
 		if run.Error != "" {
 			r.FailedSources = append(r.FailedSources, run)
@@ -259,8 +264,17 @@ func endpoint(h model.HTTPResult) string {
 // finish successfully.
 var ErrNotCompleted = errors.New("diff: only completed snapshots can be compared")
 
-// Load builds a Report for headID. If baseID is 0, the newest completed
-// snapshot of the same scope before head is used as the baseline.
+// Load builds a Report for headID. If baseID is 0, the baseline is chosen:
+//
+//  1. the newest completed snapshot before head in which every passive
+//     source succeeded (degraded ones in between are listed as skipped);
+//  2. if there is none, the newest completed snapshot, flagged via
+//     Base.Degraded;
+//  3. if there is no completed snapshot at all, this is the first scan.
+//
+// Why skip degraded runs: if crt.sh fails in run 2, run 2 under-reports.
+// Diffing run 3 against it would show everything crt.sh returned again as
+// "added", raising an alarm for what was only an outage.
 func Load(ctx context.Context, st store.Store, baseID, headID int64, opts Options) (Report, error) {
 	head, err := completed(ctx, st, headID)
 	if err != nil {
@@ -272,7 +286,10 @@ func Load(ctx context.Context, st store.Store, baseID, headID int64, opts Option
 	if baseID > 0 {
 		base, err = completed(ctx, st, baseID)
 	} else {
-		base, err = st.LatestCompleted(ctx, head.ScopeName, head.ID)
+		base, err = st.LatestHealthy(ctx, head.ScopeName, head.ID)
+		if errors.Is(err, store.ErrNotFound) {
+			base, err = st.LatestCompleted(ctx, head.ScopeName, head.ID)
+		}
 	}
 	switch {
 	case errors.Is(err, store.ErrNotFound) && baseID == 0:
@@ -284,6 +301,11 @@ func Load(ctx context.Context, st store.Store, baseID, headID int64, opts Option
 		if in.BaseObs, err = st.Observations(ctx, base.ID); err != nil {
 			return Report{}, err
 		}
+		if baseID == 0 {
+			if in.Skipped, err = skippedBetween(ctx, st, head.ScopeName, base.ID, head.ID); err != nil {
+				return Report{}, err
+			}
+		}
 	}
 
 	if in.HeadObs, err = st.Observations(ctx, head.ID); err != nil {
@@ -293,6 +315,24 @@ func Load(ctx context.Context, st store.Store, baseID, headID int64, opts Option
 		return Report{}, err
 	}
 	return Compare(in, opts), nil
+}
+
+// skippedBetween returns completed snapshots strictly between base and head,
+// oldest first. With a healthy base these are all degraded, since a healthy
+// one would have been chosen instead.
+func skippedBetween(ctx context.Context, st store.Store, scopeName string, baseID, headID int64) ([]int64, error) {
+	list, err := st.ListSnapshots(ctx, scopeName, 1000)
+	if err != nil {
+		return nil, err
+	}
+	var out []int64
+	for _, s := range list {
+		if s.ID > baseID && s.ID < headID && s.Status == model.SnapshotCompleted {
+			out = append(out, s.ID)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
 }
 
 func completed(ctx context.Context, st store.Store, id int64) (model.Snapshot, error) {

@@ -52,6 +52,9 @@ type Snapshot struct {
 	// A pointer expresses "not finished yet" as nil, which a zero time.Time can't do cleanly.
 	FinishedAt *time.Time     `json:"finished_at,omitempty"`
 	Status     SnapshotStatus `json:"status"`
+	// Degraded is true when at least one passive source failed during the
+	// run (derived from its collector runs). Such a snapshot under-reports.
+	Degraded bool `json:"degraded"`
 }
 
 // ProbeState records what the active stages did with an asset.

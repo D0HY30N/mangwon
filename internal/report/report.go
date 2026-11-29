@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 	"text/template"
 	"time"
@@ -152,6 +153,13 @@ var tmpl = template.Must(template.New("report").Funcs(template.FuncMap{
 	"cnames":   func(d *model.DNSResult) []string { return dnsField(d, "cname") },
 	"web":      webRows,
 	"filter":   filter,
+	"ids": func(ids []int64) string {
+		parts := make([]string, len(ids))
+		for i, id := range ids {
+			parts[i] = "#" + strconv.FormatInt(id, 10)
+		}
+		return strings.Join(parts, ", ")
+	},
 	// head and more cap long tables. A real scan of a big domain can list
 	// tens of thousands of out-of-scope names; the JSON report keeps them all.
 	"head": func(n int, v any) any { return capList(v, n, true) },
