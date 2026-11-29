@@ -5,7 +5,7 @@ VERSION   ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo de
 LDFLAGS   := -s -w -X github.com/D0HY30N/mangwon/internal/version.Version=$(VERSION)
 PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
 
-.PHONY: build test race live lint cross clean
+.PHONY: build test race live lint cross burp clean
 
 build: ## build ./bin/mangwon for this machine
 	CGO_ENABLED=0 go build -trimpath -ldflags '$(LDFLAGS)' -o bin/mangwon ./cmd/mangwon
@@ -29,6 +29,9 @@ cross: ## release binaries for every platform into ./dist
 		echo "building $$os/$$arch"; \
 		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags '$(LDFLAGS)' -o dist/mangwon-$$os-$$arch$$ext ./cmd/mangwon || exit 1; \
 	done
+
+burp: ## test and build the Burp extension into burp/build/libs/mangwon-burp.jar (needs Java 17+)
+	cd burp && ./gradlew test jar --console=plain
 
 clean: ## delete build output
 	rm -rf bin dist

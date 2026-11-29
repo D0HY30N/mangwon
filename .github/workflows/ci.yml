@@ -40,3 +40,22 @@ jobs:
           name: mangwon-binaries
           path: dist/
           retention-days: 7
+
+  burp-extension:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: burp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Test and build the Burp extension
+        run: ./gradlew test jar --console=plain
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mangwon-burp
+          path: burp/build/libs/mangwon-burp.jar
+          retention-days: 7

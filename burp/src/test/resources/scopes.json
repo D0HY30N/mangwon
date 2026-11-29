@@ -1,0 +1,21 @@
+[
+  {
+    "name": "demo",
+    "latest": {
+      "snapshot": {
+        "id": 3,
+        "scope_name": "demo",
+        "scope_hash": "ccc717c269297fae00246cf88ccefa1477cb3ae15601f2bf73bcbd1a4875579c",
+        "started_at": "2026-11-29T12:15:04.327253Z",
+        "finished_at": "2026-11-29T12:15:34.781728Z",
+        "status": "completed",
+        "degraded": false
+      },
+      "total": 7,
+      "in_scope": 1,
+      "alive": 1,
+      "out_of_scope": 6,
+      "web_services": 2
+    }
+  }
+]

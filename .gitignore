@@ -20,3 +20,7 @@ coverage.out
 
 # subfinder API keys are secrets
 provider-config.yaml
+
+# Burp extension build output
+/burp/build/
+/burp/.gradle/

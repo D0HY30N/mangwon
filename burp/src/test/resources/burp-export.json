@@ -1,0 +1,70 @@
+{
+  "scope": "demo",
+  "snapshot_id": 3,
+  "generated_at": "2026-11-29T12:50:44.025501Z",
+  "targets": [
+    {
+      "url": "http://example.com",
+      "host": "example.com",
+      "scheme": "http",
+      "port": 80,
+      "ip": "104.20.23.154",
+      "status": 200,
+      "title": "Example Domain",
+      "server": "cloudflare",
+      "tech": [
+        "Cloudflare",
+        "HTTP/3"
+      ]
+    },
+    {
+      "url": "https://example.com",
+      "host": "example.com",
+      "scheme": "https",
+      "port": 443,
+      "ip": "104.20.23.154",
+      "status": 200,
+      "title": "Example Domain",
+      "server": "cloudflare",
+      "tech": [
+        "Cloudflare",
+        "HTTP/3"
+      ]
+    }
+  ],
+  "project_options": {
+    "target": {
+      "scope": {
+        "advanced_mode": true,
+        "include": [
+          {
+            "enabled": true,
+            "protocol": "https",
+            "host": "^example\\.com$",
+            "port": "^443$",
+            "file": "^/.*"
+          },
+          {
+            "enabled": true,
+            "protocol": "http",
+            "host": "^example\\.com$",
+            "port": "^80$",
+            "file": "^/.*"
+          }
+        ],
+        "exclude": []
+      }
+    },
+    "project_options": {
+      "connections": {
+        "hostname_resolution": [
+          {
+            "enabled": true,
+            "hostname": "example.com",
+            "ip_address": "104.20.23.154"
+          }
+        ]
+      }
+    }
+  }
+}
