@@ -1,67 +1,361 @@
-# mangwon (망원) — Attack Surface Management in Go
+<p align="center">
+  <img src="docs/logo.svg" alt="mangwon" width="96" height="96">
+</p>
 
-[![CI](https://github.com/D0HY30N/mangwon/actions/workflows/ci.yml/badge.svg)](https://github.com/D0HY30N/mangwon/actions/workflows/ci.yml)
+<h1 align="center">mangwon</h1>
 
-> A Go CLI that discovers an organization's external hosts from passive sources, probes **only what is in scope**, stores every run as a SQLite snapshot, and reports what changed.
+<p align="center">
+  <b>Attack surface management that never touches what it isn't allowed to.</b><br>
+  Discover, verify and track your external assets, with scope enforced by the type system, the dialer and the socket.
+</p>
 
-**망원(望遠)**: "멀리 바라본다". 조직의 외부 경계를 멀리서 관찰하고, 무엇이 바뀌었는지 알려준다는 뜻으로 지었습니다.
+<p align="center">
+  <a href="https://github.com/D0HY30N/mangwon/actions/workflows/ci.yml"><img src="https://github.com/D0HY30N/mangwon/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/github/go-mod/go-version/D0HY30N/mangwon?logo=go&label=go" alt="Go version">
+  <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license">
+  <img src="https://img.shields.io/badge/platforms-linux%20%7C%20macOS%20%7C%20windows-informational" alt="Platforms">
+  <img src="https://img.shields.io/badge/cgo-free-success" alt="No cgo">
+  <img src="https://img.shields.io/badge/Burp%20Suite-Montoya%20extension-orange" alt="Burp Suite extension">
+</p>
 
-외부에 노출된 서브도메인과 웹 서비스를 수동 소스(인증서 투명성 로그, subfinder)로 수집하고, `scope.yaml`에 허용된 자산만 능동 확인(DNS, HTTP)한 뒤, 실행마다 스냅샷으로 저장해 **직전 스캔 대비 무엇이 새로 생기고, 사라지고, 바뀌었는지** 알려주는 도구입니다.
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#cli-reference">CLI reference</a> ·
+  <a href="#dashboard-and-api">Dashboard</a> ·
+  <a href="#burp-suite-extension">Burp extension</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#security-model">Security model</a> ·
+  <a href="README.ko.md">한국어</a>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/scope.png" alt="mangwon dashboard: KPIs, trend, asset states, needs-attention panel and top technologies">
+</p>
 
 > [!WARNING]
-> 본인이 소유했거나 **서면으로 테스트 권한을 받은 자산에만** 사용하세요. 권한 없는 스캔은 불법일 수 있습니다.
-> `scope.yaml`에 `authorized: true`를 직접 적어야 실행되며, 범위 밖 자산에는 어떤 능동 요청도 보내지 않도록 코드 수준에서 강제합니다.
+> Only use mangwon against assets you own or have **written permission** to test. Unauthorized scanning may be illegal.
+> A scope file must say `authorized: true` before mangwon sends a single packet, and nothing outside that scope ever receives an active request.
 
-## 특징
+**mangwon** (망원, 望遠, *"looking far"*) collects hostnames from passive sources, actively checks only those inside your `scope.yaml`, stores every run as a snapshot, and tells you what changed since the last one: new services, hosts that disappeared, a login page that suddenly answers `200`, an internal hostname leaking into public DNS.
 
-- **스코프 강제 3중 구조**: 타입 시스템 → IP 고정(pinning) → 접속 직전 소켓 주소 검사(`net.Dialer.Control`). [아래 설명](#스코프-강제-3중-구조)
-- **수집**: crt.sh 인증서 투명성 로그 + [subfinder](https://github.com/projectdiscovery/subfinder) (바이너리 호출이 아닌 Go 라이브러리로 연동)
-- **생존 확인**: [miekg/dns](https://github.com/miekg/dns)로 직접 구현한 DNS 리졸버(A/AAAA/CNAME 체인, 재시도, TCP 대체), 표준 라이브러리 `net/http`로 직접 구현한 HTTP 프로버 + [wappalyzergo](https://github.com/projectdiscovery/wappalyzergo)로 상태코드·타이틀·서버·기술스택 (EUC-KR 등 레거시 인코딩 자동 변환)
-- **스냅샷 저장**: 순수 Go SQLite 드라이버([modernc.org/sqlite](https://gitlab.com/cznic/sqlite)), cgo 없이 모든 OS로 크로스컴파일
-- **변화 감지**: 신규/삭제/변경 자산, CDN IP 순환 같은 노이즈 제거, 소스 장애로 인한 **거짓 삭제 표시**, 소스가 실패한 스냅샷은 기준선에서 제외
-- **출력**: Markdown(사람용), JSON(도구 연동용), `--fail-on-change` 종료 코드(cron·CI용)
-- **대시보드**: `mangwon serve`로 띄우는 읽기 전용 로컬 웹 대시보드와 JSON API. [아래 설명](#대시보드-mangwon-serve)
-- **Burp Suite 확장**: 검증된 대상을 Burp 스코프에 넣고, 호스트명을 mangwon이 확인한 IP로 고정합니다. Community와 Professional 모두 지원해요. [아래 설명](#burp-suite-확장)
+Most recon pipelines discover and then probe everything they found. mangwon separates the two: discovery is passive and records everything, while active probing has to get past two scope gates, is pinned to the IP addresses those gates approved, and is checked once more at the socket, right before `connect(2)`.
 
-## 동작 방식
+## Contents
+
+- [Features](#features)
+- [Quick start](#quick-start)
+- [Screenshots](#screenshots)
+- [Installation](#installation)
+- [CLI reference](#cli-reference)
+- [scope.yaml](#scopeyaml)
+- [Dashboard and API](#dashboard-and-api)
+- [Burp Suite extension](#burp-suite-extension)
+- [Architecture](#architecture)
+- [Security model](#security-model)
+- [Testing](#testing)
+- [Roadmap](#roadmap)
+- [Known limitations](#known-limitations)
+- [Contributing](#contributing) · [Security](#reporting-security-issues) · [License](#license)
+
+## Features
+
+| | |
+|---|---|
+| 🛡️ **Scope enforced three times** | Active stages accept only `scope.Target` / `scope.ResolvedTarget` types; HTTP requests are pinned to gate-approved IPs; `net.Dialer.Control` re-checks the socket address before connecting. Redirects are never followed and proxies are disabled. |
+| 🔭 **Passive discovery** | Certificate Transparency via crt.sh, plus [subfinder](https://github.com/projectdiscovery/subfinder) embedded as a Go library (not a subprocess), with a hard time limit and streaming results. |
+| 🌐 **DNS & HTTP probing** | Own DNS resolver on [miekg/dns](https://github.com/miekg/dns) (resolver rotation, TCP fallback, CNAME-chain filtering) and an HTTP prober on `net/http` with [wappalyzergo](https://github.com/projectdiscovery/wappalyzergo) fingerprints, legacy-charset titles (EUC-KR, Shift_JIS…) and TLS 1.0 support. |
+| 🗂️ **Snapshots & drift** | Every run is a SQLite snapshot ([pure-Go driver](https://gitlab.com/cznic/sqlite), no cgo). Diffs report added, removed and changed assets, ignore noise (rotating IPs, content length), and flag *possibly false* removals when a source failed. |
+| 📉 **Outage-aware baselines** | Snapshots in which a passive source failed are marked *degraded* and skipped as baselines, so a crt.sh outage and its recovery never page anyone. |
+| 📊 **Dashboard** | `mangwon serve`: a read-only, localhost-only dashboard with KPIs, trends, an asset-state breakdown, a *Needs attention* triage panel and per-asset history, plus a JSON API. English and Korean, light and dark. |
+| 🧩 **Burp Suite extension** | A Montoya extension (Community and Professional) that puts verified targets into Burp's scope, pins their hostnames to the IPs mangwon checked, and prepares Repeater tabs or, in Professional, an active audit. |
+| 📝 **Reports & automation** | Markdown and JSON reports with escaped target-controlled text, and `--fail-on-change` exit codes for cron or CI. |
+| 📦 **Single binary** | Pure Go; cross-compiles to Linux, macOS and Windows on amd64 and arm64. |
+
+## Quick start
+
+**Try the dashboard in 30 seconds** with a built-in demo dataset (fictional: `example.com` names and documentation IP ranges only, nothing is scanned):
+
+```bash
+go install github.com/D0HY30N/mangwon/cmd/mangwon@latest
+mangwon demo                               # writes mangwon-demo.db
+mangwon serve --db mangwon-demo.db         # open the printed URL
+```
+
+**Scan your own assets:**
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/D0HY30N/mangwon/main/scope.example.yaml
+mv scope.example.yaml scope.yaml
+$EDITOR scope.yaml                         # your domains; set authorized: true
+mangwon scan -s scope.yaml --out reports/  # discover, probe, snapshot, report
+mangwon serve                              # dashboard on http://127.0.0.1:7878
+```
+
+Run it again later, and mangwon reports what changed:
+
+```bash
+mangwon scan -s scope.yaml --fail-on-change   # exit code 3 if anything changed
+mangwon diff --scope example
+```
+
+## Screenshots
+
+| Overview | Snapshot diff with a skipped degraded baseline |
+|---|---|
+| <img src="docs/screenshots/overview.png" alt="Overview of all scopes"> | <img src="docs/screenshots/snapshot.png" alt="Snapshot page with changes and needs-attention panel"> |
+| **Asset history** | **Dark mode** |
+| <img src="docs/screenshots/asset.png" alt="Timeline of one asset across snapshots"> | <img src="docs/screenshots/scope-dark.png" alt="Scope page in dark mode"> |
+| **한국어 (Korean)** | **한국어 스냅샷 비교** |
+| <img src="docs/screenshots/scope-ko.png" alt="Scope page in Korean"> | <img src="docs/screenshots/snapshot-ko.png" alt="Snapshot page in Korean"> |
+
+<p align="center"><img src="docs/screenshots/cli.png" alt="mangwon CLI: snapshots and diffs in the terminal" width="760"></p>
+
+<sub>Screenshots show the `mangwon demo` dataset: fictional hosts under example.com with RFC 5737 documentation addresses.</sub>
+
+## Installation
+
+| Method | Command |
+|---|---|
+| Go toolchain (1.26+) | `go install github.com/D0HY30N/mangwon/cmd/mangwon@latest` |
+| From source | `git clone https://github.com/D0HY30N/mangwon && cd mangwon && make build` → `./bin/mangwon` |
+| Cross-compile | `make cross` → `dist/mangwon-{linux,darwin,windows}-{amd64,arm64}` |
+| Burp extension (Java 17+) | `make burp` → `burp/build/libs/mangwon-burp.jar` |
+
+CI also uploads the binaries and the extension jar as build artifacts on every push.
+
+## CLI reference
+
+```text
+mangwon [global flags] <command> [flags]
+```
+
+| Command | What it does |
+|---|---|
+| [`scan`](#mangwon-scan) | Discover, probe the in-scope assets, store a snapshot, summarize changes |
+| [`diff`](#mangwon-diff) | Compare a snapshot with its baseline (or any two snapshots) |
+| [`report`](#mangwon-report) | Render a snapshot as Markdown or JSON |
+| [`snapshots`](#mangwon-snapshots) | List stored snapshots and whether their sources were healthy |
+| [`serve`](#mangwon-serve) | Read-only dashboard and JSON API on localhost |
+| [`demo`](#mangwon-demo) | Create a fictional sample database to explore the dashboard |
+| `version` | Print the version |
+
+**Global flags**
+
+| Flag | Default | Description |
+|---|---|---|
+| `--db` | `mangwon.db` | SQLite database file |
+| `--log-level` | `info` | `debug`, `info`, `warn` or `error` |
+| `--log-format` | `text` | `text` or `json`; logs go to stderr, results to stdout |
+
+**Exit codes**: `0` success · `1` error · `3` changes found with `--fail-on-change` · `130` interrupted (the snapshot is marked failed and never becomes a baseline).
+
+### `mangwon scan`
+
+```bash
+mangwon scan -s scope.yaml [flags]
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `-s, --scope` | *(required)* | Scope file |
+| `--out` | | Also write `<scope>-<snapshot>.md` and `.json` (mode 0600) into this directory |
+| `--fail-on-change` | `false` | Exit `3` on confirmed changes (possibly false removals don't count) |
+| `--ignore-ip-changes` | `false` | Don't report A/AAAA changes (rotating CDN addresses); CNAME changes are always reported |
+| `--no-crtsh` / `--no-subfinder` | `false` | Skip a passive source |
+| `--provider-config` | subfinder's | subfinder API keys file |
+| `--subfinder-time` | `10m` | Hard time limit per domain for subfinder |
+| `--resolvers` | Cloudflare, Google, Quad9 | DNS resolvers as `IP` or `IP:port` |
+| `--dns-workers` / `--dns-rate` | `50` / `100` | Concurrent lookups / lookups per second |
+| `--http-workers` / `--http-rate` | `20` / `20` | Concurrent probes / hosts per second |
+| `--http-ports` | `https:443,http:80` | `scheme:port` pairs probed on every host |
+| `--http-timeout` | `10s` | Per-request HTTP timeout |
+
+The summary lists discovered, in-scope and out-of-scope names, how many resolved and answered HTTP, failed sources, and the changes since the baseline.
+
+### `mangwon diff`
+
+```bash
+mangwon diff --scope NAME            # latest snapshot vs. its baseline
+mangwon diff --head 7 --base 3       # any two snapshots
+mangwon diff --scope NAME --json | jq '.added[].value'
+```
+
+| Flag | Description |
+|---|---|
+| `--scope` | Scope name; uses its latest completed snapshot as head |
+| `--head` / `--base` | Snapshot IDs; the default base is the newest earlier snapshot whose sources all succeeded |
+| `--json` | Print the full diff as JSON |
+| `--ignore-ip-changes` | Don't report A/AAAA changes |
+
+What counts as a change: scope membership, probe state, DNS record sets (compared as sets), and per URL the status, `Location`, title, server header and technologies. Content length and the connected IP are deliberately ignored.
+
+### `mangwon report`
+
+```bash
+mangwon report --scope NAME > report.md
+mangwon report --snapshot 7 -f json -o report.json
+```
+
+| Flag | Description |
+|---|---|
+| `--scope` / `--snapshot` | Which snapshot (latest completed of the scope, or by ID) |
+| `-f, --format` | `md` (default) or `json` |
+| `-o, --output` | Write to a file instead of stdout |
+
+Markdown reports escape every value a scanned host controls (titles, headers, `Location`), so a hostile page title cannot inject links, HTML or table cells. Long lists are capped; the JSON report keeps everything.
+
+### `mangwon snapshots`
+
+```bash
+mangwon snapshots --scope NAME [--limit 20]
+```
+
+Lists snapshots with their status and a `SOURCES` column: `ok`, or `degraded` when a passive source failed.
+
+### `mangwon serve`
+
+```bash
+mangwon serve [--listen 127.0.0.1:7878] [--token-file mangwon.db.token] [--rotate-token]
+```
+
+Starts the dashboard and API; see [Dashboard and API](#dashboard-and-api). It refuses to listen on anything but a loopback address.
+
+### `mangwon demo`
+
+```bash
+mangwon demo [--db mangwon-demo.db]
+```
+
+Writes two weeks of fictional scans (8 snapshots) into a **new** database: staging and an exposed Jenkins appearing, a Grafana upgrade, an admin console going from `403` to `200`, internal names leaking into public DNS, and one crt.sh outage. It refuses to write into an existing file.
+
+### Automation
+
+```cron
+# Every day at 06:00; mail the diff only when something changed (exit code 3).
+0 6 * * * cd /srv/mangwon && { mangwon scan -s scope.yaml --out reports/ --fail-on-change; [ $? -eq 3 ] && mangwon diff --scope example | mail -s "attack surface changed" sec@example.com; }
+```
+
+## scope.yaml
+
+```yaml
+name: example
+authorized: true          # you must set this yourself
+domains: [example.com]    # every subdomain is included
+cidrs: [192.0.2.0/24]     # addresses you are authorized for (private ranges too, if listed)
+exclude:                  # exclusions always win
+  - legacy.example.com    # exactly this name
+  - "*.corp.example.com"  # everything below corp.example.com (not corp.example.com itself)
+  - 192.0.2.5             # an IP or CIDR
+strict_ip: false          # true: probe only if every resolved IP is inside cidrs
+```
+
+- Unknown keys are rejected, so a typo such as `exlude:` fails instead of silently widening the scan.
+- Even with `strict_ip: false`, loopback, RFC 1918, link-local (including `169.254.169.254`), CGNAT and multicast addresses are refused unless listed in `cidrs`: a public name that resolves there would make mangwon probe *its own* network.
+- See [`scope.example.yaml`](scope.example.yaml) for the annotated version.
+
+**subfinder API keys.** Many subfinder sources need API keys; without them they are skipped. Put them in a subfinder [`provider-config.yaml`](https://github.com/projectdiscovery/subfinder#post-installation-instructions) and pass `--provider-config`. The file is ignored by git.
+
+## Dashboard and API
+
+```bash
+mangwon serve
+# Dashboard: http://127.0.0.1:7878/?token=…
+# API token for the Burp extension is in mangwon.db.token
+```
+
+Open the printed URL once to sign the browser in. Pages: overview of all scopes, per-scope KPIs and trends with a *Needs attention* panel, snapshot diffs with a selectable baseline, and the history of every asset. The interface follows the browser's language (English or Korean) and has an **EN / 한국어** switch in the top bar; host names and page titles are never translated.
+
+| Endpoint | Returns |
+|---|---|
+| `GET /api/v1/scopes` | Scopes with counts of their latest completed snapshot |
+| `GET /api/v1/scopes/{name}/snapshots` | Snapshot list |
+| `GET /api/v1/snapshots/{id}` | Full snapshot document (same as `report -f json`) |
+| `GET /api/v1/snapshots/{id}/diff?base=` | Diff against the automatic or a given baseline |
+| `GET /api/v1/scopes/{name}/burp` | Verified web targets, Burp scope rules and hostname pins |
+
+```bash
+curl -s -H "Authorization: Bearer $(cat mangwon.db.token)" http://127.0.0.1:7878/api/v1/scopes | jq
+```
+
+The dashboard holds a map of someone's attack surface, so it is built like one:
+
+| Threat | Defense |
+|---|---|
+| Access from the network | Binds to loopback only; `--listen :7878` (all interfaces) is refused |
+| Other local programs and web pages | 256-bit token: `Authorization: Bearer` for the API, an `HttpOnly; SameSite=Strict` cookie for browsers; constant-time comparison; the token is stripped from the URL after sign-in |
+| DNS rebinding | Requests whose `Host` header isn't the loopback listener get `421` before anything else runs |
+| Target-controlled text (titles, headers) | Contextual escaping by `html/template`; CSP `default-src 'none'` with no inline script or style; charts are server-rendered SVG, no third-party code |
+| CSRF | Every endpoint is a read-only `GET` |
+| Slow clients | Read/write/idle timeouts against slowloris |
+| Token theft from disk | Token file is `0600`, written atomically; a file readable by other users is refused |
+
+## Burp Suite extension
+
+```bash
+make burp   # burp/build/libs/mangwon-burp.jar  (Java 17+)
+```
+
+In Burp: **Extensions → Installed → Add → Java**, select the jar, then open the **mangwon** tab and enter the `mangwon serve` URL and the token from `mangwon.db.token`.
+
+| Action | What happens | Edition |
+|---|---|---|
+| **Apply scope & pin hosts** | Adds the latest snapshot's verified web targets to Burp's scope and pins each hostname to the IP mangwon connected to, merged with your own DNS overrides | Community & Pro |
+| **Send to Repeater** | Prepares requests; nothing is sent until you click *Send* | Community & Pro |
+| **Start active audit** | Starts a Burp scan of the selected in-scope targets after an explicit confirmation | Pro only |
+
+Safeguards: the server URL must be a loopback address and the extension bypasses all proxies, so the token never leaves the machine. Swing renders labels starting with `<html>` as HTML, so table cells disable it: a hostile page title cannot make Burp fetch remote content and reveal the tester. Hostname pins go through Burp's undocumented project-options JSON, so the extension exports the options again after importing and tells you if Burp did not keep them.
+
+## Architecture
 
 ```mermaid
 flowchart LR
-    subgraph passive["수동 수집 (대상에 요청 없음)"]
-        C1[crt.sh] --> F((fan-in))
-        C2[subfinder] --> F
+    subgraph passive["Passive discovery · no traffic to targets"]
+        CT[crt.sh] --> FAN((fan-in))
+        SF[subfinder] --> FAN
     end
-    F --> G1{호스트 게이트<br/>scope.Authorize}
-    G1 -- 범위 밖 --> R1[기록만<br/>skipped_out_of_scope]
-    G1 -- scope.Target --> D[DNS pool<br/>miekg/dns · workers + rate limit]
-    D --> G2{IP 게이트<br/>AuthorizeResolved}
-    G2 -- 금지 IP --> R2[DNS만 기록<br/>skipped_ip_policy]
-    G2 -- scope.ResolvedTarget --> H[HTTP pool<br/>net/http · IP pinning + Dialer.Control]
-    H --> S[(SQLite<br/>snapshot)]
-    R1 --> S
-    R2 --> S
-    S --> X[diff vs 직전 완료 스냅샷] --> O[Markdown / JSON]
+    FAN --> G1{"Host gate<br/>scope.Authorize"}
+    G1 -- out of scope --> REC1["recorded only"]
+    G1 -- "scope.Target" --> DNS["DNS pool<br/>miekg/dns"]
+    DNS --> G2{"IP gate<br/>AuthorizeResolved"}
+    G2 -- "private / excluded IP" --> REC2["DNS only"]
+    G2 -- "scope.ResolvedTarget" --> WEB["HTTP pool<br/>net/http · pinned IP<br/>Dialer.Control"]
+    WEB --> DB[("SQLite<br/>snapshots")]
+    REC1 --> DB
+    REC2 --> DB
+    DB --> DIFF["diff vs. healthy baseline"]
+    DIFF --> OUT["CLI · Markdown · JSON"]
+    DB --> SRV["mangwon serve<br/>dashboard + API"]
+    BURP["Burp extension"] -- "Bearer token · loopback" --> SRV
 ```
 
-모든 단계는 channel로 연결되어 동시에 실행됩니다. crt.sh가 첫 결과를 내놓는 순간부터 DNS 조회가 시작되고, 그동안 subfinder는 계속 수집합니다.
+Stages are connected by channels and run concurrently: names from crt.sh are already being resolved while subfinder is still collecting. Each active stage runs on a generic worker pool with separate limits for concurrency and requests per second; stage errors cancel the whole run through `errgroup`, while a failing passive source is recorded and the scan continues.
 
-### 스코프 강제 3중 구조
+<details>
+<summary><b>How one name travels through the scope gates</b></summary>
 
-| 단계 | 방법 | 막는 것 |
-|---|---|---|
-| 1. 타입 | 능동 단계는 `string`이 아니라 `scope.Target` / `scope.ResolvedTarget`만 받음. 필드가 unexported라 `Authorize()`를 거쳐야만 생성 가능 | 범위 검사를 빠뜨린 코드 경로 (컴파일 에러) |
-| 2. IP pinning | 직접 만든 `DialContext`가 URL의 호스트명을 무시하고 게이트가 승인한 IP로만 접속. HTTP 단계에서는 DNS 조회 자체가 없음 (Host·SNI는 원래 호스트명) | DNS 재조회로 다른 IP에 접속 |
-| 3. 소켓 주소 검사 | `net.Dialer.Control`이 OS가 `connect(2)` 하기 직전의 주소로 `scope.AllowDial()` 실행. 게이트와 **같은 함수** | DNS rebinding, pinning 버그, 사설·메타데이터 IP(169.254.169.254) 접속 |
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Collector
+    participant S as scope
+    participant R as DNS resolver
+    participant W as HTTP prober
+    participant K as Socket (connect)
+    C->>S: "api.example.com" (string)
+    S-->>R: scope.Target, only if in scope
+    R->>R: query A/AAAA, keep only records on the CNAME chain
+    R->>S: addresses
+    S-->>W: scope.ResolvedTarget, only if every address is allowed
+    W->>K: dial the approved IP (Host and SNI keep the name)
+    K->>S: Dialer.Control → AllowDial(socket address)
+    S-->>K: allowed, or refused before any packet is sent
+```
 
-추가로 리다이렉트는 따라가지 않고(`Location`만 기록), 프록시는 `HTTP(S)_PROXY` 환경 변수까지 포함해 비활성화합니다. 프록시가 대신 이름을 해석하고 접속하면 위 장치가 모두 우회되기 때문입니다.
+</details>
 
-#### 설계 변경: projectdiscovery httpx·dnsx → 직접 구현
-
-처음에는 HTTP 단계에 projectdiscovery httpx 라이브러리를 썼습니다. 하지만 httpx는 이름을 스스로 다시 해석하기 때문에 IP 고정을 내부 dialer(fastdialer)의 **문서화되지 않은 context 키**에 의존해야 했고, 스코프 규칙을 그 라이브러리의 allow/deny 목록 형식으로 변환(CIDR 빼기 알고리즘 + 두 구현이 일치하는지 확인하는 차등 테스트)해야 했습니다. 실제로 쓰던 기능은 GET 한 번, 타이틀, 헤더뿐이었으므로 표준 라이브러리로 직접 구현했고, 그 결과 변환 계층이 사라지고 검사 지점이 OS 소켓 직전으로 내려갔습니다.
-
-DNS 단계도 같은 이유로 dnsx 대신 miekg/dns로 리졸버에 직접 질의합니다. dnsx 호출은 context를 받지 않아 goroutine으로 감싸 취소를 흉내 내야 했지만, 이제는 `ExchangeContext`로 바로 취소됩니다. 또한 응답 코드를 직접 보므로 NXDOMAIN이면 AAAA 질의를 생략하고, 응답 레코드 중 **질의한 이름에서 시작하는 CNAME 체인에 속한 것만** 받아들여 엉뚱한 이름의 레코드가 대상 IP로 섞여 들어오는 것을 막습니다.
-
-### 데이터 모델
+<details>
+<summary><b>Data model</b></summary>
 
 ```mermaid
 erDiagram
@@ -87,205 +381,106 @@ erDiagram
         json dns
         json http
     }
+    COLLECTOR_RUN {
+        string collector
+        string domain
+        int found
+        string error
+    }
 ```
 
-- **Asset**은 스냅샷이 바뀌어도 유지되는 정체성, **Observation**은 특정 스냅샷에서 본 상태입니다. diff는 Observation끼리 비교합니다.
-- **완료된 스냅샷만** diff 기준선이 됩니다. 중단된 스캔이 기준이 되면 도달하지 못한 자산이 전부 "삭제됨"으로 보이기 때문입니다.
-- 그중에서도 **모든 수동 소스가 성공한(healthy) 스냅샷**을 우선합니다. 소스가 실패한 스냅샷(degraded)은 결과가 덜 나오므로, 이를 기준으로 삼으면 소스 복구 후 돌아온 자산이 전부 "추가됨"으로 보입니다. degraded 여부는 저장하지 않고 수집기 실행 기록(`collector_runs`)에서 계산합니다.
+An **asset** is an identity that persists across snapshots; an **observation** is what one snapshot saw. Diffs compare observations. A snapshot is *degraded* when any collector run recorded an error; this is derived in SQL rather than stored, so it cannot drift.
 
-## 설치
+</details>
 
-Go 1.26 이상이 필요합니다.
-
-```bash
-go install github.com/D0HY30N/mangwon/cmd/mangwon@latest
-```
-
-또는 소스에서 빌드합니다.
-
-```bash
-git clone https://github.com/D0HY30N/mangwon && cd mangwon && make build   # ./bin/mangwon
-```
-
-## 빠른 시작
-
-```bash
-cp scope.example.yaml scope.yaml   # scope.yaml은 .gitignore 대상
-$EDITOR scope.yaml                 # 도메인·대역 입력 후 authorized: true
-mangwon scan -s scope.yaml --out reports/
-```
+<details>
+<summary><b>Repository layout</b></summary>
 
 ```text
-Snapshot #1 (demo) completed in 21s
-  discovered 25528: 1 in scope, 25527 out of scope (recorded only)
-  resolved 1, web 1, dead 0, refused by IP policy 0
-First scan of this scope: no baseline to compare with yet.
-Reports: reports/demo-1.md, reports/demo-1.json
-```
-
-위 결과는 `example.com`(IANA 예제 도메인)에 `exclude: ["*.example.com"]`을 걸고 실제로 돌린 것입니다. 수동 소스가 찾은 2만 5천여 개의 서브도메인은 **기록만 되고 요청을 하나도 받지 않았으며**, 루트 도메인 하나만 DNS·HTTP 확인을 거쳤습니다.
-
-다음 스캔부터는 변화가 보고됩니다. 아래는 출력 형식을 보여주는 예시입니다.
-
-```bash
-mangwon scan -s scope.yaml --fail-on-change   # 변화가 있으면 exit 3
-mangwon diff --scope demo
-```
-
-```text
-Snapshot #1 -> #2 (demo): 1 added, 1 removed, 1 changed
-! source crtsh failed for example.com: "crtsh: unexpected HTTP status 502"
-+ api.example.com (alive)
-- old.example.com  [possibly false: every source that reported it failed or did not run: crtsh (failed)]
-~ admin.example.com
-    https://admin.example.com status: "403" -> "200"
-```
-
-리포트 예시는 [testdata/report.golden.md](internal/report/testdata/report.golden.md)에서 볼 수 있습니다.
-
-## scope.yaml
-
-```yaml
-name: example
-authorized: true          # 직접 true로 바꿔야 실행됨
-domains: [example.com]    # 하위 도메인 전체 포함
-cidrs: [192.0.2.0/24]     # 허용 IP 대역 (사설 대역도 명시하면 허용)
-exclude:                  # 제외가 항상 우선
-  - legacy.example.com    # 정확히 이 이름
-  - "*.corp.example.com"  # 하위 전체 (corp.example.com 자신은 제외 안 됨)
-  - 192.0.2.5             # IP / CIDR
-strict_ip: false          # true면 해석된 IP가 모두 cidrs 안에 있어야 확인
-```
-
-- 알 수 없는 키(예: 오타 `exlude:`)는 에러로 거부합니다.
-- `strict_ip: false`일 때도 `cidrs`에 없는 루프백·사설·링크로컬·CGNAT 주소는 거부합니다. 공개 도메인이 내부 IP로 해석되면 대상이 아니라 스캐너 쪽 네트워크를 찌르게 되기 때문입니다.
-
-전체 설명은 [scope.example.yaml](scope.example.yaml)에 있습니다.
-
-## 명령어
-
-| 명령 | 설명 |
-|---|---|
-| `mangwon scan -s scope.yaml` | 수집 → 확인 → 스냅샷 저장 → 변화 요약 |
-| `mangwon diff --scope NAME` | 최신 스냅샷과 기준선 비교 (`--base`, `--head`, `--json`) |
-| `mangwon report --scope NAME` | Markdown/JSON 리포트 (`-f json`, `-o file`) |
-| `mangwon snapshots --scope NAME` | 저장된 스냅샷 목록 (소스 실패 여부 포함) |
-| `mangwon serve` | 읽기 전용 대시보드와 API (`--listen 127.0.0.1:7878`) |
-| `mangwon version` | 버전 |
-
-자주 쓰는 옵션은 다음과 같습니다.
-
-- `--db mangwon.db`: 데이터베이스 경로
-- `--http-ports https:443,http:80,https:8443`: 확인할 웹 포트
-- `--dns-rate`, `--http-rate`: 초당 요청 수
-- `--ignore-ip-changes`: CDN IP 순환 무시
-- `--provider-config`: subfinder API 키 파일
-- `--log-format json`: 로그를 JSON으로 출력
-
-종료 코드는 `0` 성공, `1` 오류, `3` 변화 감지(`--fail-on-change`), `130` 중단(Ctrl+C, 해당 스냅샷은 failed로 기록)입니다.
-
-### subfinder API 키
-
-subfinder의 소스 중 상당수는 API 키가 있어야 결과를 줍니다. 키가 없는 소스는 건너뜁니다. subfinder의 [provider-config.yaml](https://github.com/projectdiscovery/subfinder#post-installation-instructions) 형식으로 파일을 만들고 `--provider-config`로 지정하세요.
-
-## 대시보드 (`mangwon serve`)
-
-```bash
-mangwon serve            # Dashboard: http://127.0.0.1:7878/?token=...
-```
-
-출력된 URL을 한 번 열면 브라우저에 로그인돼요. 스코프별 추이 차트, 직전 기준선 대비 변경, 웹 서비스와 호스트 검색, 스냅샷 간 비교, 자산 하나의 이력(언제 보였고 언제 사라졌는지)을 볼 수 있어요.
-
-![mangwon dashboard](docs/dashboard.png)
-
-대시보드에 담기는 건 어떤 조직의 공격 표면 지도예요. 그래서 다음과 같이 설계했어요.
-
-| 위협 | 대응 |
-|---|---|
-| 네트워크에서 접속 | 루프백 주소에만 바인딩해요. `--listen :7878`처럼 실수로 모든 인터페이스를 여는 설정은 거부해요 |
-| 같은 PC의 다른 프로그램이나 웹페이지 | 256비트 토큰으로 인증해요. API는 `Authorization: Bearer`, 브라우저는 `HttpOnly; SameSite=Strict` 쿠키를 써요. 토큰은 상수 시간으로 비교하고, 로그인 후에는 주소창에서 지워요 |
-| **DNS rebinding** | `Host` 헤더가 루프백 리스너 주소가 아니면 421로 거부해요. 스캐너에서 막았던 공격이 이번엔 대시보드를 노리는 경우예요 |
-| 대상이 정한 문자열(타이틀 등) | `html/template`의 문맥별 자동 이스케이프에 더해, CSP로 인라인 스크립트와 인라인 스타일을 금지해요. 차트도 서버에서 SVG로 그려서 외부 스크립트를 쓰지 않아요 |
-| 상태 변경, CSRF | 모든 엔드포인트가 GET이고 읽기 전용이에요 |
-| 느린 클라이언트 | `ReadHeaderTimeout` 등 서버 타임아웃을 걸어 slowloris를 막아요 |
-| 토큰 파일 | `<db>.token`(0600)에 저장해서 재시작해도 유지돼요. 다른 사용자가 읽을 수 있으면 실행을 거부해요 |
-
-API 목록은 `/api/v1/scopes`, `/api/v1/scopes/{name}/snapshots`, `/api/v1/snapshots/{id}`, `/api/v1/snapshots/{id}/diff?base=`, `/api/v1/scopes/{name}/burp`예요.
-
-## Burp Suite 확장
-
-`burp/`에 있는 Montoya API 확장이에요. Java 17 이상이 필요해요.
-
-```bash
-make burp    # burp/build/libs/mangwon-burp.jar
-```
-
-Burp에서 **Extensions → Installed → Add → Java**로 jar를 추가하고, `mangwon` 탭에서 `mangwon serve`의 주소와 토큰(`<db>.token` 파일 내용)을 입력하세요.
-
-| 버튼 | 동작 | 에디션 |
-|---|---|---|
-| Apply scope & pin hosts | 최신 스냅샷에서 검증된 웹 대상을 Burp 스코프에 넣어요. 그리고 호스트명을 mangwon이 실제로 접속했던 IP로 고정해서, Burp 안에서도 IP pinning이 유지돼요. 사용자가 원래 갖고 있던 DNS 재정의 설정은 그대로 두고 병합해요 | 둘 다 |
-| Send to Repeater | 선택한 대상의 요청을 Repeater에 준비만 해요. 사용자가 Send를 누르기 전에는 아무 요청도 나가지 않아요 | 둘 다 |
-| Start active audit | 확인 대화상자를 거친 뒤, Burp 스코프 안에 있는 대상만 능동 스캔해요 | Professional만 |
-
-확장에도 보안 장치를 넣었어요.
-- **토큰 유출 방지**: 서버 주소는 루프백만 허용하고, 모든 프록시를 우회해요. 토큰이 이 PC를 벗어나지 않아요.
-- **Swing HTML 렌더링 차단**: Swing 라벨은 `<html>`로 시작하는 텍스트를 HTML로 렌더링해요. 대상이 정한 페이지 타이틀이 Burp 화면에서 외부 이미지를 불러와 테스터를 노출시킬 수 있어서, 표와 상태 표시줄에서 `html.disable`을 켰어요. 일반 Swing은 실제로 HTML로 렌더링한다는 대조 테스트도 함께 넣었어요.
-- **설정 형식 검증**: 호스트명 고정은 Burp 프로젝트 설정 JSON으로만 할 수 있는데, PortSwigger가 이 형식의 스키마를 공개하지 않아요. 그래서 가져온 뒤 다시 내보내서 **실제로 적용됐는지 확인**하고, 적용되지 않았으면 사용자에게 알려요.
-
-## 테스트
-
-```bash
-make test    # 오프라인 단위·통합 테스트
-make race    # race detector 포함 (CI에서 실행)
-make live    # 실제 crt.sh, subfinder 소스, 공개 DNS, example.com 질의 (opt-in)
-```
-
-| 검증 방식 | 예 |
-|---|---|
-| 속성 테스트 | 무작위 이름·DNS 응답을 실제 파이프라인에 넣고, 리졸버·프로버가 받은 모든 입력이 게이트를 통과한 것인지 확인. 검사가 실제로 실행되는지 확인하는 가드 포함 |
-| 로컬 서버 | 로컬 DNS 서버(UDP·TCP)로 CNAME 체인, 체인 밖 레코드 무시, NXDOMAIN, SERVFAIL 시 다른 리졸버 재시도, 잘린 응답의 TCP 재질의를 실제 프로토콜로 재현. `httptest`로 IP pinning, 다음 승인 IP로의 대체 접속, SNI, 리다이렉트 미추적, 소켓 주소 검사 차단, EUC-KR 타이틀을 네트워크 없이 재현 |
-| 뮤테이션 확인 | `Dialer.Control`을 끄거나, 프록시를 환경 변수에서 읽게 바꾸거나, CNAME 체인 필터를 끄거나, Markdown 이스케이프를 끄면 해당 테스트가 실제로 실패하는지 확인 |
-| Golden file | 리포트 출력을 `testdata/`에 저장하고 비교 (`go test ./internal/report/ -update`) |
-| 대시보드 | Host 헤더 검사(뮤테이션 확인 포함), 인증 경로별 응답, 쿠키 속성, 보안 헤더, 적대적 타이틀의 HTML 이스케이프, API 응답 형식 |
-| Burp 확장 (JUnit) | 실제 `mangwon serve` 응답을 저장한 픽스처로 Go와 Java 사이의 JSON 계약 확인, 루프백 URL 검증, DNS 재정의 병합과 검증, Swing HTML 차단(일반 Swing 대조군 포함), 동적 프록시로 만든 가짜 Montoya API로 초기화 스모크 테스트 |
-
-## 프로젝트 구조
-
-```text
-cmd/mangwon/              진입점
+cmd/mangwon/            entry point
 internal/
-  scope/              scope.yaml, 호스트/IP 게이트
-  collector/          Collector interface, fan-in runner
-    crtsh/ subfinder/
-  probe/              Resolver / HTTPProber interface
-    resolver/ web/
-  pool/               제네릭 worker pool + rate limit
-  pipeline/           단계 조립 (errgroup)
-  store/              Store interface
-    sqlite/           구현 + embed 마이그레이션
-  diff/  report/  cli/  model/  version/
-  burp/               Burp 내보내기 (스코프 규칙 + 호스트명 고정)
-  server/             대시보드와 API (templates/, static/ 포함)
-burp/                 Burp Suite 확장 (Java, Montoya API, Gradle)
+  scope/                scope.yaml, host and IP gates, AllowDial
+  collector/            Collector interface and fan-in runner
+    crtsh/  subfinder/
+  probe/                Resolver and HTTPProber interfaces
+    resolver/           DNS on miekg/dns
+    web/                HTTP on net/http (pinning, Dialer.Control)
+  pool/                 generic rate-limited worker pool
+  pipeline/             stage wiring (errgroup)
+  store/  store/sqlite/ persistence, embedded migrations
+  diff/  report/        drift detection, Markdown/JSON output
+  server/               dashboard and API (templates, static, SVG charts)
+  burp/                 Burp export: scope rules and hostname pins
+  demo/                 fictional sample dataset
+  cli/                  cobra commands
+burp/                   Burp Suite extension (Java, Montoya API, Gradle)
 ```
 
-## 로드맵
+</details>
 
-현재 MVP 범위는 수집, 생존 확인, 저장, diff, 리포트입니다. 다음은 확장 지점만 남겨 두었습니다.
+<details>
+<summary><b>Design decisions worth knowing</b></summary>
 
-- [ ] 포트 스캔 ([naabu](https://github.com/projectdiscovery/naabu)): `scope.ResolvedTarget`을 받는 단계로 추가. `cidrs` 대역 직접 스캔도 이 단계에서 지원
-- [ ] 취약점 스캔 ([nuclei](https://github.com/projectdiscovery/nuclei))
-- [ ] 서브도메인 탈취 후보 탐지 (CNAME + NXDOMAIN)
-- [ ] CDN/WAF 태깅, 결과 알림(Slack/웹훅)
-- [ ] 대시보드에서 스캔 실행 (쓰기 기능이라 CSRF 방어와 동시 실행 제어가 필요해요)
+- **Libraries where they add value, own code where scope safety lives.** subfinder (dozens of maintained source integrations) and wappalyzergo (a fingerprint database) are used as libraries. The HTTP and DNS stages started on projectdiscovery's httpx and dnsx, but pinning requests through httpx relied on an undocumented context key of its dialer and on translating the scope into its allow/deny format, and dnsx calls could not be cancelled. Both stages were rewritten on `net/http` and `miekg/dns`, moving the final scope check down to the socket.
+- **Diffs must not cry wolf.** Removals reported only by a source that failed are flagged *possibly false* and excluded from `--fail-on-change`; degraded snapshots are skipped as baselines.
+- **Fail closed.** A host whose resolved addresses include a single refused IP is not probed at all; a request without pinned addresses fails; an unknown scope key is an error.
 
-## 알려진 한계
+</details>
 
-- 바이너리 크기가 약 38MB입니다. 대부분 subfinder가 끌어오는 projectdiscovery 의존성입니다.
-- Burp 확장은 단위 테스트와 가짜 Montoya API로만 검증했어요. 실제 Burp GUI에 로드해서 확인하는 테스트는 자동화하지 못했어요.
-- GitHub은 Markdown 안의 맨 URL 텍스트를 자동으로 링크로 만듭니다. 리포트는 `[라벨](url)` 형태의 위장 링크를 막지만, 페이지 타이틀에 들어 있는 맨 URL이 클릭 가능해지는 것까지는 막지 못합니다.
+## Security model
+
+| Layer | Mechanism | Stops |
+|---|---|---|
+| Types | Active stages accept only `scope.Target` / `scope.ResolvedTarget`, whose fields are unexported: the only way to get one is through the gates | Code paths that forget the scope check (compile error) |
+| Host gate | Domain suffix match with exact and wildcard exclusions | Probing names outside `scope.yaml` |
+| IP gate | Excluded and non-public addresses refused unless listed; `strict_ip` mode; fail closed on any bad address | Internal networks, cloud metadata (`169.254.169.254`) |
+| DNS | Only records on the queried name's CNAME chain are accepted | Stray or poisoned answers becoming target addresses |
+| IP pinning | HTTP dials the approved IPs directly; no DNS lookup in the HTTP stage | Re-resolution to a different address |
+| Socket check | `net.Dialer.Control` runs the IP gate on the address being connected to | DNS rebinding, pinning bugs |
+| HTTP client | Redirects never followed, proxies (including `HTTP(S)_PROXY`) disabled | Requests leaving scope through a redirect or a proxy |
+| Output | Markdown escaping, `html/template`, `strconv.Quote` in the terminal, Swing `html.disable` in Burp | Hostile titles injecting links, HTML or terminal escape sequences |
+
+## Testing
+
+```bash
+make test    # offline unit and integration tests
+make race    # with the race detector (CI)
+make live    # opt-in: real crt.sh, subfinder sources, public DNS, example.com
+make burp    # Burp extension: JUnit tests and jar
+```
+
+| Technique | Example |
+|---|---|
+| Property test | Randomized names and DNS answers go through the real pipeline; every resolver and prober input must have passed the gates, with a guard against vacuous passes |
+| Protocol-level fakes | A local DNS server over UDP and TCP (CNAME chains, stray records, NXDOMAIN, SERVFAIL, truncation); `httptest` servers for pinning, SNI, redirects and the socket check |
+| Mutation checks | Disabling `Dialer.Control`, reading proxies from the environment, the CNAME filter, the Host check or Markdown escaping makes the corresponding test fail |
+| Translation coverage | Every interface string in the templates and in the Go code that builds labels must have a Korean translation, with matching format verbs |
+| Contract test | The Java extension parses responses captured from a real `mangwon serve` |
+| Golden files | Markdown reports are compared with reviewed files in `testdata/` |
+| End to end | CLI tests drive the real command tree against a fake internet, including a source outage followed by recovery |
+
+## Roadmap
+
+- [ ] Port scanning stage ([naabu](https://github.com/projectdiscovery/naabu)), taking `scope.ResolvedTarget`; direct scanning of `cidrs`
+- [ ] Vulnerability scanning stage ([nuclei](https://github.com/projectdiscovery/nuclei))
+- [ ] Subdomain takeover candidates (dangling CNAMEs)
+- [ ] CDN/WAF tagging; Slack and webhook notifications
+- [ ] Start scans from the dashboard (needs CSRF protection and run coordination)
+
+## Known limitations
+
+- The binary is about 38 MB, mostly projectdiscovery dependencies pulled in by subfinder.
+- GitHub turns bare URLs into links on its own; reports prevent disguised `[label](url)` links but cannot stop a bare URL inside a title from becoming clickable.
+- The Burp extension is covered by unit tests and a proxy-built fake Montoya API; loading it in the Burp GUI is not automated.
+
+## Contributing
+
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for the development setup, the test targets and the one rule that matters most: **any new active stage must take `scope.Target` or `scope.ResolvedTarget`, never a string.**
+
+## Reporting security issues
+
+Please report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). mangwon builds on [subfinder](https://github.com/projectdiscovery/subfinder) and [wappalyzergo](https://github.com/projectdiscovery/wappalyzergo) by ProjectDiscovery, [miekg/dns](https://github.com/miekg/dns), [modernc.org/sqlite](https://gitlab.com/cznic/sqlite), [cobra](https://github.com/spf13/cobra) and the Burp Suite [Montoya API](https://github.com/PortSwigger/burp-extensions-montoya-api).
