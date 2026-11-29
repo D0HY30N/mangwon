@@ -43,19 +43,19 @@ func total(segs []segment) int {
 	return n
 }
 
-func trendChart(trend []store.SnapshotCounts) template.HTML {
-	t := slices.Clone(trend)
-	slices.Reverse(t) // oldest first, left to right
-	labels := make([]string, len(t))
-	in, alive, web := make([]int, len(t)), make([]int, len(t)), make([]int, len(t))
-	for i, c := range t {
+func trendChart(trend []store.SnapshotCounts, t translator) template.HTML {
+	pts := slices.Clone(trend)
+	slices.Reverse(pts) // oldest first, left to right
+	labels := make([]string, len(pts))
+	in, alive, web := make([]int, len(pts)), make([]int, len(pts)), make([]int, len(pts))
+	for i, c := range pts {
 		labels[i] = fmt.Sprintf("#%d", c.Snapshot.ID)
 		in[i], alive[i], web[i] = c.InScope, c.Alive, c.WebServices
 	}
-	return lineChart(labels, []line{
-		{"In scope", "s1", in, true},
-		{"Alive", "s2", alive, false},
-		{"Web services", "s3", web, false},
+	return lineChart(labels, t("Asset counts per snapshot"), []line{
+		{t("In scope"), "s1", in, true},
+		{t("Alive"), "s2", alive, false},
+		{t("Web services"), "s3", web, false},
 	})
 }
 
@@ -79,7 +79,7 @@ func niceMax(v int) int {
 	return v
 }
 
-func lineChart(labels []string, ls []line) template.HTML {
+func lineChart(labels []string, title string, ls []line) template.HTML {
 	if len(labels) == 0 {
 		return ""
 	}
@@ -100,7 +100,7 @@ func lineChart(labels []string, ls []line) template.HTML {
 	y := func(v int) float64 { return float64(padT) + plotH*(1-float64(v)/float64(maxV)) }
 
 	var b strings.Builder
-	fmt.Fprintf(&b, `<svg class="chart" viewBox="0 0 %d %d" role="img" aria-label="Asset counts per snapshot">`, chartW, chartH)
+	fmt.Fprintf(&b, `<svg class="chart" viewBox="0 0 %d %d" role="img" aria-label="%s">`, chartW, chartH, html.EscapeString(title))
 	for q := 0; q <= 4; q++ { // horizontal grid
 		v := maxV * q / 4
 		fmt.Fprintf(&b, `<line class="grid" x1="%d" x2="%d" y1="%.1f" y2="%.1f"/>`, padL, chartW-padR, y(v), y(v))
@@ -143,11 +143,11 @@ func lineChart(labels []string, ls []line) template.HTML {
 
 // donut draws segments as arcs of one circle, using stroke-dasharray: each
 // arc is a full circle whose visible dash is its share of the total.
-func donut(segs []segment) template.HTML {
+func donut(segs []segment, t translator) template.HTML {
 	sum := total(segs)
 	const r, c = 52.0, 2 * math.Pi * 52.0
 	var b strings.Builder
-	b.WriteString(`<svg class="donut" viewBox="0 0 140 140" role="img" aria-label="Assets by state">`)
+	fmt.Fprintf(&b, `<svg class="donut" viewBox="0 0 140 140" role="img" aria-label="%s">`, html.EscapeString(t("Assets by state")))
 	fmt.Fprintf(&b, `<circle class="track" cx="70" cy="70" r="%.0f"/>`, r)
 	offset := 0.0
 	for _, s := range segs {
@@ -160,13 +160,13 @@ func donut(segs []segment) template.HTML {
 			html.EscapeString(s.Class), r, dash, c-dash, -offset, html.EscapeString(s.Label), s.Value)
 		offset += dash
 	}
-	fmt.Fprintf(&b, `<text class="donut-total" x="70" y="72" text-anchor="middle">%d</text><text class="donut-label" x="70" y="90" text-anchor="middle">assets</text>`, sum)
+	fmt.Fprintf(&b, `<text class="donut-total" x="70" y="72" text-anchor="middle">%d</text><text class="donut-label" x="70" y="90" text-anchor="middle">%s</text>`, sum, html.EscapeString(t("assets")))
 	b.WriteString(`</svg>`)
 	return template.HTML(b.String())
 }
 
 // bars draws the most common technologies as horizontal bars.
-func bars(items []report.TechCount, limit int) template.HTML {
+func bars(items []report.TechCount, limit int, t translator) template.HTML {
 	items = items[:min(limit, len(items))]
 	if len(items) == 0 {
 		return ""
@@ -177,7 +177,7 @@ func bars(items []report.TechCount, limit int) template.HTML {
 		maxV = max(maxV, it.Count)
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, `<svg class="bars" viewBox="0 0 %d %d" role="img" aria-label="Most common technologies">`, w, rowH*len(items))
+	fmt.Fprintf(&b, `<svg class="bars" viewBox="0 0 %d %d" role="img" aria-label="%s">`, w, rowH*len(items), html.EscapeString(t("Most common technologies")))
 	for i, it := range items {
 		y := i * rowH
 		bw := float64(w-labelW-34) * float64(it.Count) / float64(maxV)

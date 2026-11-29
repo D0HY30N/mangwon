@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"embed"
 	"errors"
+	"fmt"
 	"html/template"
 	"io/fs"
 	"net/http"
@@ -48,7 +49,7 @@ func staticHandler() http.Handler {
 // context: the same title is HTML-escaped in a table cell, attribute-escaped
 // in title="", and URL-escaped in href="". Scanned hosts choose those titles.
 type pages struct {
-	byName map[string]*template.Template
+	byLang map[string]map[string]*template.Template // language -> page -> template set
 }
 
 var funcs = template.FuncMap{
@@ -150,30 +151,54 @@ var funcs = template.FuncMap{
 	},
 }
 
-func loadPages() (*pages, error) {
-	base, err := template.New("layout.html").Funcs(funcs).ParseFS(templateFS, "templates/layout.html")
-	if err != nil {
-		return nil, err
+// funcsFor adds the language-bound helpers to the shared functions:
+//
+//	{{t "Web services"}}            translated text
+//	{{tf "%d hosts" (len .Assets)}} translated format string
+//	{{lang}}                        "en" or "ko"
+//
+// Binding them per language at parse time (one template set per language)
+// keeps templates free of a language argument threaded through every block.
+func funcsFor(lang string) template.FuncMap {
+	t := translatorFor(lang)
+	m := template.FuncMap{
+		"t":    func(s string) string { return t(s) },
+		"tf":   func(format string, args ...any) string { return fmt.Sprintf(t(format), args...) },
+		"lang": func() string { return lang },
 	}
-	p := &pages{byName: map[string]*template.Template{}}
-	for _, name := range []string{"index", "scope", "snapshot", "asset", "error"} {
-		t, err := base.Clone()
+	for k, v := range funcs {
+		m[k] = v
+	}
+	return m
+}
+
+func loadPages() (*pages, error) {
+	p := &pages{byLang: map[string]map[string]*template.Template{}}
+	for _, lang := range languages {
+		base, err := template.New("layout.html").Funcs(funcsFor(lang)).ParseFS(templateFS, "templates/layout.html")
 		if err != nil {
 			return nil, err
 		}
-		if _, err := t.ParseFS(templateFS, "templates/"+name+".html"); err != nil {
-			return nil, err
+		p.byLang[lang] = map[string]*template.Template{}
+		for _, name := range []string{"index", "scope", "snapshot", "asset", "error"} {
+			t, err := base.Clone()
+			if err != nil {
+				return nil, err
+			}
+			if _, err := t.ParseFS(templateFS, "templates/"+name+".html"); err != nil {
+				return nil, err
+			}
+			p.byLang[lang][name] = t
 		}
-		p.byName[name] = t
 	}
 	return p, nil
 }
 
 // render executes into a buffer first, so a template error produces a clean
 // 500 instead of half a page with a 200 status.
-func (p *pages) render(w http.ResponseWriter, status int, name string, data any) error {
+func (p *pages) render(w http.ResponseWriter, status int, lang, name string, data any) error {
 	var buf bytes.Buffer
-	if err := p.byName[name].ExecuteTemplate(&buf, "layout.html", data); err != nil {
+	if err := p.byLang[lang][name].ExecuteTemplate(&buf, "layout.html", data); err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return err
 	}
@@ -183,22 +208,25 @@ func (p *pages) render(w http.ResponseWriter, status int, name string, data any)
 	return err
 }
 
-func (p *pages) renderError(w http.ResponseWriter, status int, title, msg string) {
+// renderError shows an error page. title and msg are English interface text;
+// the template translates them.
+func (p *pages) renderError(w http.ResponseWriter, lang string, status int, title, msg string) {
 	// Error pages skip the sidebar's scope list (the store may be the
 	// problem) but must still provide every key the layout reads.
-	_ = p.render(w, status, "error", map[string]any{"Title": title, "Message": msg, "Status": status,
-		"Active": "", "NavScopes": []string(nil), "Version": version.Version})
+	_ = p.render(w, status, lang, "error", map[string]any{"Title": title, "Message": msg, "Status": status,
+		"Active": "", "Crumb": "", "NavScopes": []string(nil), "Version": version.Version})
 }
 
-func (s *server) pageError(w http.ResponseWriter, err error) {
+func (s *server) pageError(w http.ResponseWriter, r *http.Request, err error) {
+	lang := langOf(r)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
-		s.pages.renderError(w, http.StatusNotFound, "Not found", "There is no such scope, snapshot or asset.")
+		s.pages.renderError(w, lang, http.StatusNotFound, "Not found", "There is no such scope, snapshot or asset.")
 	case errors.Is(err, diff.ErrNotCompleted):
-		s.pages.renderError(w, http.StatusConflict, "Snapshot not completed", err.Error())
+		s.pages.renderError(w, lang, http.StatusConflict, "Snapshot not completed", err.Error())
 	default:
 		s.log.Error("page request failed", "err", err)
-		s.pages.renderError(w, http.StatusInternalServerError, "Something went wrong", "See the server log.")
+		s.pages.renderError(w, lang, http.StatusInternalServerError, "Something went wrong", "See the server log.")
 	}
 }
 
@@ -230,17 +258,18 @@ func filterStates(obs []model.Observation, states ...string) []model.Observation
 // ---- handlers ------------------------------------------------------------
 
 // page renders a page with the data every page needs: the scope list for
-// the sidebar and which scope is active.
-func (s *server) page(w http.ResponseWriter, r *http.Request, name, active string, data map[string]any) {
+// the sidebar, the active scope, and the last breadcrumb ("" for none).
+func (s *server) page(w http.ResponseWriter, r *http.Request, name, active, crumb string, data map[string]any) {
 	scopes, err := s.cfg.Store.Scopes(r.Context())
 	if err != nil {
-		s.pageError(w, err)
+		s.pageError(w, r, err)
 		return
 	}
 	data["NavScopes"] = scopes
 	data["Active"] = active
+	data["Crumb"] = crumb
 	data["Version"] = version.Version
-	s.logRender(s.pages.render(w, http.StatusOK, name, data))
+	s.logRender(s.pages.render(w, http.StatusOK, langOf(r), name, data))
 }
 
 // ScopeCard is one scope on the overview page.
@@ -255,7 +284,7 @@ func (s *server) indexPage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	names, err := s.cfg.Store.Scopes(ctx)
 	if err != nil {
-		s.pageError(w, err)
+		s.pageError(w, r, err)
 		return
 	}
 	var cards []ScopeCard
@@ -263,7 +292,7 @@ func (s *server) indexPage(w http.ResponseWriter, r *http.Request) {
 	for _, n := range names {
 		trend, err := s.cfg.Store.Trend(ctx, n, 30)
 		if err != nil {
-			s.pageError(w, err)
+			s.pageError(w, r, err)
 			return
 		}
 		card := ScopeCard{Name: n, Spark: sparkline(series(trend, func(c store.SnapshotCounts) int { return c.InScope }), "s1")}
@@ -279,20 +308,21 @@ func (s *server) indexPage(w http.ResponseWriter, r *http.Request) {
 		}
 		cards = append(cards, card)
 	}
-	s.page(w, r, "index", "", map[string]any{"Title": "Overview", "Cards": cards, "Totals": totals, "ScopeCount": len(names)})
+	s.page(w, r, "index", "", "", map[string]any{"Title": translatorFor(langOf(r))("Overview"), "Cards": cards, "Totals": totals, "ScopeCount": len(names)})
 }
 
 func (s *server) scopePage(w http.ResponseWriter, r *http.Request) {
 	ctx, name := r.Context(), r.PathValue("name")
 	snaps, err := s.cfg.Store.ListSnapshots(ctx, name, 50)
 	if err != nil {
-		s.pageError(w, err)
+		s.pageError(w, r, err)
 		return
 	}
 	if len(snaps) == 0 {
-		s.pageError(w, store.ErrNotFound)
+		s.pageError(w, r, store.ErrNotFound)
 		return
 	}
+	t := translatorFor(langOf(r))
 	data := map[string]any{"Title": name, "Scope": name, "Snapshots": snaps}
 
 	latest, err := s.cfg.Store.LatestCompleted(ctx, name, 0)
@@ -300,29 +330,29 @@ func (s *server) scopePage(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, store.ErrNotFound):
 		// Only running or failed snapshots so far: show the list alone.
 	case err != nil:
-		s.pageError(w, err)
+		s.pageError(w, r, err)
 		return
 	default:
 		doc, err := report.Build(ctx, s.cfg.Store, latest.ID, diff.Options{}, s.cfg.Now())
 		if err != nil {
-			s.pageError(w, err)
+			s.pageError(w, r, err)
 			return
 		}
 		trend, err := s.cfg.Store.Trend(ctx, name, 30)
 		if err != nil {
-			s.pageError(w, err)
+			s.pageError(w, r, err)
 			return
 		}
-		segs := donutSegments(doc.Summary)
+		segs := donutSegments(doc.Summary, t)
 		data["Doc"] = doc
-		data["KPIs"] = kpis(doc, trend)
-		data["Chart"] = trendChart(trend)
-		data["Donut"] = donut(segs)
+		data["KPIs"] = kpis(doc, trend, t)
+		data["Chart"] = trendChart(trend, t)
+		data["Donut"] = donut(segs, t)
 		data["Segments"] = segs
-		data["Bars"] = bars(doc.Summary.TopTech, 8)
-		data["Attention"] = attention(doc)
+		data["Bars"] = bars(doc.Summary.TopTech, 8, t)
+		data["Attention"] = attention(doc, t)
 	}
-	s.page(w, r, "scope", name, data)
+	s.page(w, r, "scope", name, "", data)
 }
 
 func (s *server) snapshotPage(w http.ResponseWriter, r *http.Request) {
@@ -330,23 +360,24 @@ func (s *server) snapshotPage(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	base, okBase := queryID(r, "base")
 	if !ok || !okBase {
-		s.pages.renderError(w, http.StatusBadRequest, "Bad request", "Invalid snapshot ID.")
+		s.pages.renderError(w, langOf(r), http.StatusBadRequest, "Bad request", "Invalid snapshot ID.")
 		return
 	}
+	t := translatorFor(langOf(r))
 	doc, err := report.Build(ctx, s.cfg.Store, id, diff.Options{}, s.cfg.Now())
 	if err != nil {
-		s.pageError(w, err)
+		s.pageError(w, r, err)
 		return
 	}
 	if base > 0 { // compare with a baseline the user picked
 		if doc.Diff, err = diff.Load(ctx, s.cfg.Store, base, id, diff.Options{}); err != nil {
-			s.pageError(w, err)
+			s.pageError(w, r, err)
 			return
 		}
 	}
 	snaps, err := s.cfg.Store.ListSnapshots(ctx, doc.Snapshot.ScopeName, 50)
 	if err != nil {
-		s.pageError(w, err)
+		s.pageError(w, r, err)
 		return
 	}
 	var older []model.Snapshot // possible baselines: completed and older than this one
@@ -355,8 +386,9 @@ func (s *server) snapshotPage(w http.ResponseWriter, r *http.Request) {
 			older = append(older, sn)
 		}
 	}
-	s.page(w, r, "snapshot", doc.Snapshot.ScopeName, map[string]any{
-		"Title": "Snapshot #" + r.PathValue("id"), "Doc": doc, "Older": older, "Attention": attention(doc),
+	title := t("Snapshot") + " #" + r.PathValue("id")
+	s.page(w, r, "snapshot", doc.Snapshot.ScopeName, title, map[string]any{
+		"Title": title, "Doc": doc, "Older": older, "Attention": attention(doc, t),
 	})
 }
 
@@ -370,16 +402,16 @@ func (s *server) assetPage(w http.ResponseWriter, r *http.Request) {
 	ctx, name, value := r.Context(), r.PathValue("name"), r.PathValue("value")
 	hist, err := s.cfg.Store.AssetHistory(ctx, name, model.KindHost, value)
 	if err != nil {
-		s.pageError(w, err)
+		s.pageError(w, r, err)
 		return
 	}
 	if len(hist) == 0 {
-		s.pageError(w, store.ErrNotFound)
+		s.pageError(w, r, store.ErrNotFound)
 		return
 	}
 	snaps, err := s.cfg.Store.ListSnapshots(ctx, name, 200)
 	if err != nil {
-		s.pageError(w, err)
+		s.pageError(w, r, err)
 		return
 	}
 	byID := map[int64]store.HistoryEntry{}
@@ -396,7 +428,7 @@ func (s *server) assetPage(w http.ResponseWriter, r *http.Request) {
 		h, seen := byID[sn.ID]
 		rows = append(rows, assetRow{Snapshot: sn, Seen: seen, Obs: h.Observation})
 	}
-	s.page(w, r, "asset", name, map[string]any{
+	s.page(w, r, "asset", name, value, map[string]any{
 		"Title": value, "Scope": name, "Value": value, "Rows": rows,
 		"FirstSeen": hist[0].Snapshot, "LastSeen": hist[len(hist)-1].Snapshot,
 		"Current": hist[len(hist)-1].Observation,

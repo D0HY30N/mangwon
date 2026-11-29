@@ -1,17 +1,17 @@
 {{define "content"}}
 <div class="page-head">
   <div>
-    <h1>Attack surface overview</h1>
-    <p class="sub">{{.ScopeCount}} scope{{if ne .ScopeCount 1}}s{{end}} monitored · latest completed snapshot of each</p>
+    <h1>{{t "Attack surface overview"}}</h1>
+    <p class="sub">{{tf "%d scopes monitored · latest completed snapshot of each" .ScopeCount}}</p>
   </div>
 </div>
 
 {{if .Cards}}
 <div class="kpis">
-  <div class="kpi"><span class="kpi-label">In-scope assets</span><b>{{.Totals.InScope}}</b><span class="kpi-hint">across all scopes</span></div>
-  <div class="kpi"><span class="kpi-label">Web services</span><b>{{.Totals.Web}}</b><span class="kpi-hint">endpoints that answered</span></div>
-  <div class="kpi"><span class="kpi-label">Internal leaks</span><b>{{.Totals.Leaks}}</b><span class="kpi-hint">names on private IPs</span></div>
-  <div class="kpi"><span class="kpi-label">Recent changes</span><b>{{.Totals.Changes}}</b><span class="kpi-hint">vs each baseline</span></div>
+  <div class="kpi"><span class="kpi-label">{{t "In-scope assets"}}</span><b>{{.Totals.InScope}}</b><span class="kpi-hint">{{t "across all scopes"}}</span></div>
+  <div class="kpi"><span class="kpi-label">{{t "Web services"}}</span><b>{{.Totals.Web}}</b><span class="kpi-hint">{{t "endpoints that answered"}}</span></div>
+  <div class="kpi"><span class="kpi-label">{{t "Internal leaks"}}</span><b>{{.Totals.Leaks}}</b><span class="kpi-hint">{{t "names on private IPs"}}</span></div>
+  <div class="kpi"><span class="kpi-label">{{t "Recent changes"}}</span><b>{{.Totals.Changes}}</b><span class="kpi-hint">{{t "vs each baseline"}}</span></div>
 </div>
 
 <div class="scope-cards">
@@ -20,15 +20,15 @@
     <div class="sc-head">
       <span class="sc-icon"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><circle cx="10" cy="10" r="2.5"/></svg></span>
       <div><b>{{.Name}}</b>
-      {{with .Latest}}<span class="muted small">#{{.Snapshot.ID}} · {{ts .Snapshot.FinishedAt}}</span>{{else}}<span class="muted small">no completed snapshot yet</span>{{end}}</div>
-      {{with .Latest}}{{if .Snapshot.Degraded}}<span class="badge warn">degraded</span>{{end}}{{end}}
+      {{with .Latest}}<span class="muted small">#{{.Snapshot.ID}} · {{ts .Snapshot.FinishedAt}}</span>{{else}}<span class="muted small">{{t "no completed snapshot yet"}}</span>{{end}}</div>
+      {{with .Latest}}{{if .Snapshot.Degraded}}<span class="badge warn">{{t "degraded"}}</span>{{end}}{{end}}
     </div>
     {{with .Latest}}
     <div class="sc-stats">
-      <div><b>{{.InScope}}</b><span>in scope</span></div>
-      <div><b>{{.WebServices}}</b><span>web</span></div>
-      <div><b>{{.IPBlocked}}</b><span>internal</span></div>
-      <div><b>{{.OutOfScope}}</b><span>out of scope</span></div>
+      <div><b>{{.InScope}}</b><span>{{t "in scope"}}</span></div>
+      <div><b>{{.WebServices}}</b><span>{{t "web"}}</span></div>
+      <div><b>{{.IPBlocked}}</b><span>{{t "internal"}}</span></div>
+      <div><b>{{.OutOfScope}}</b><span>{{t "out of scope"}}</span></div>
     </div>
     {{end}}
     <div class="sc-foot">
@@ -41,8 +41,9 @@
 {{else}}
 <div class="empty">
   <img src="/static/logo.svg" alt="" width="56" height="56">
-  <h2>No scans yet</h2>
-  <p>Run <code>mangwon scan -s scope.yaml</code>, or try the dashboard with sample data: <code>mangwon demo</code> then <code>mangwon serve --db mangwon-demo.db</code>.</p>
+  <h2>{{t "No scans yet"}}</h2>
+  <p>{{t "Run a scan, or try the dashboard with sample data:"}}</p>
+  <p><code>mangwon scan -s scope.yaml</code> · <code>mangwon demo</code> → <code>mangwon serve --db mangwon-demo.db</code></p>
 </div>
 {{end}}
 {{end}}

@@ -224,3 +224,11 @@ svg.bars { width: 100%; height: auto; display: block; }
 .key.s4 { background: var(--s4); } .key.s5 { background: var(--s5); } .key.s6 { background: var(--s6); }
 /* URLs and addresses read badly when broken mid-word; tables scroll instead. */
 table.data td.mono { white-space: nowrap; word-break: normal; }
+
+/* ---- language switch ---- */
+.topbar-right { display: flex; align-items: center; gap: 12px; }
+nav.lang { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+nav.lang a { padding: 3px 10px; font-size: 12px; font-weight: 600; color: var(--muted); }
+nav.lang a + a { border-left: 1px solid var(--line); }
+nav.lang a:hover { text-decoration: none; color: var(--fg); background: var(--line-2); }
+nav.lang a.on { color: var(--accent); background: var(--accent-bg); }

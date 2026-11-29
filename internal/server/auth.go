@@ -77,6 +77,6 @@ func (s *server) unauthorized(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusUnauthorized, "missing or invalid token")
 		return
 	}
-	s.pages.renderError(w, http.StatusUnauthorized, "Not signed in",
+	s.pages.renderError(w, langOf(r), http.StatusUnauthorized, "Not signed in",
 		"Open the URL that `mangwon serve` printed when it started (it contains the access token).")
 }

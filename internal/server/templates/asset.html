@@ -2,39 +2,39 @@
 <div class="page-head">
   <div>
     <h1 class="mono-title">{{.Value}}</h1>
-    <p class="sub">Scope <a href="/scopes/{{.Scope}}">{{.Scope}}</a> ·
-      first seen in <a href="/snapshots/{{.FirstSeen.ID}}">#{{.FirstSeen.ID}}</a> ({{ts .FirstSeen.StartedAt}}) ·
-      last seen in <a href="/snapshots/{{.LastSeen.ID}}">#{{.LastSeen.ID}}</a> ({{ts .LastSeen.StartedAt}})</p>
+    <p class="sub">{{t "Scope"}} <a href="/scopes/{{.Scope}}">{{.Scope}}</a> ·
+      {{t "first seen in"}} <a href="/snapshots/{{.FirstSeen.ID}}">#{{.FirstSeen.ID}}</a> ({{ts .FirstSeen.StartedAt}}) ·
+      {{t "last seen in"}} <a href="/snapshots/{{.LastSeen.ID}}">#{{.LastSeen.ID}}</a> ({{ts .LastSeen.StartedAt}})</p>
   </div>
   <div class="actions">{{template "state" .Current.ProbeState}}</div>
 </div>
 
 <div class="kpis">
-  <div class="kpi"><span class="kpi-label">Addresses</span><b class="mono small-b">{{with ips .Current.DNS}}{{list .}}{{else}}—{{end}}</b></div>
+  <div class="kpi"><span class="kpi-label">{{t "Addresses"}}</span><b class="mono small-b">{{with ips .Current.DNS}}{{list .}}{{else}}—{{end}}</b></div>
   <div class="kpi"><span class="kpi-label">CNAME</span><b class="mono small-b">{{with cnames .Current.DNS}}{{list .}}{{else}}—{{end}}</b></div>
-  <div class="kpi"><span class="kpi-label">Web endpoints</span><b>{{len .Current.HTTP}}</b></div>
-  <div class="kpi"><span class="kpi-label">Sources</span><b class="small-b">{{list .Current.Sources}}</b></div>
+  <div class="kpi"><span class="kpi-label">{{t "Web endpoints"}}</span><b>{{len .Current.HTTP}}</b></div>
+  <div class="kpi"><span class="kpi-label">{{t "Sources"}}</span><b class="small-b">{{list .Current.Sources}}</b></div>
 </div>
 
 <section class="panel">
-  <div class="panel-head"><h2>History</h2><span class="muted">every completed snapshot since first seen</span></div>
+  <div class="panel-head"><h2>{{t "History"}}</h2><span class="muted">{{t "every completed snapshot since first seen"}}</span></div>
   <ol class="timeline">
     {{range .Rows}}
     <li class="{{if not .Seen}}absent{{end}}">
       <div class="tl-dot"></div>
       <div class="tl-body">
         <div class="tl-head"><a href="/snapshots/{{.Snapshot.ID}}">#{{.Snapshot.ID}}</a> <span class="muted">{{ts .Snapshot.StartedAt}}</span>
-          {{if .Snapshot.Degraded}}<span class="badge warn small">degraded</span>{{end}}
+          {{if .Snapshot.Degraded}}<span class="badge warn small">{{t "degraded"}}</span>{{end}}
           {{if .Seen}}{{template "state" .Obs.ProbeState}}{{end}}</div>
         {{if .Seen}}
         <div class="tl-grid">
-          <span class="muted">Addresses</span><span class="mono">{{with ips .Obs.DNS}}{{list .}}{{else}}—{{end}}</span>
+          <span class="muted">{{t "Addresses"}}</span><span class="mono">{{with ips .Obs.DNS}}{{list .}}{{else}}—{{end}}</span>
           {{with cnames .Obs.DNS}}<span class="muted">CNAME</span><span class="mono">{{list .}}</span>{{end}}
-          {{range .Obs.HTTP}}<span class="muted">Web</span><span><span class="mono">{{.URL}}</span> {{template "code" .StatusCode}} {{.Title}} {{range .Tech}}<span class="tag">{{.}}</span>{{end}}</span>{{end}}
-          <span class="muted">Sources</span><span class="small">{{list .Obs.Sources}}</span>
+          {{range .Obs.HTTP}}<span class="muted">{{t "Web"}}</span><span><span class="mono">{{.URL}}</span> {{template "code" .StatusCode}} {{.Title}} {{range .Tech}}<span class="tag">{{.}}</span>{{end}}</span>{{end}}
+          <span class="muted">{{t "Sources"}}</span><span class="small">{{list .Obs.Sources}}</span>
         </div>
         {{else}}
-        <p class="muted">not seen in this snapshot</p>
+        <p class="muted">{{t "not seen in this snapshot"}}</p>
         {{end}}
       </div>
     </li>

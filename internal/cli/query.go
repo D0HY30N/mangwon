@@ -57,7 +57,7 @@ func (a *app) diffCmd() *cobra.Command {
 	fl := cmd.Flags()
 	fl.StringVar(&scopeName, "scope", "", "scope name (uses its latest completed snapshot as head)")
 	fl.Int64Var(&headID, "head", 0, "newer snapshot ID")
-	fl.Int64Var(&baseID, "base", 0, "older snapshot ID (default: the previous completed snapshot)")
+	fl.Int64Var(&baseID, "base", 0, "older snapshot ID (default: the newest earlier completed snapshot whose sources all succeeded)")
 	fl.BoolVar(&asJSON, "json", false, "print JSON")
 	fl.BoolVar(&ignoreIP, "ignore-ip-changes", false, "don't report A/AAAA changes")
 	return cmd

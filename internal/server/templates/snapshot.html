@@ -2,23 +2,23 @@
 {{with .Doc}}
 <div class="page-head">
   <div>
-    <h1>Snapshot #{{.Snapshot.ID}}</h1>
-    <p class="sub">Scope <a href="/scopes/{{.Snapshot.ScopeName}}">{{.Snapshot.ScopeName}}</a> · {{ts .Snapshot.StartedAt}} · took {{dur .Snapshot}} ·
-      <span class="badge {{.Snapshot.Status}}">{{.Snapshot.Status}}</span>{{if .Snapshot.Degraded}} <span class="badge warn">degraded</span>{{end}}</p>
+    <h1>{{t "Snapshot"}} #{{.Snapshot.ID}}</h1>
+    <p class="sub">{{t "Scope"}} <a href="/scopes/{{.Snapshot.ScopeName}}">{{.Snapshot.ScopeName}}</a> · {{ts .Snapshot.StartedAt}} · {{t "took"}} {{dur .Snapshot}} ·
+      <span class="badge {{.Snapshot.Status}}">{{t (print .Snapshot.Status)}}</span>{{if .Snapshot.Degraded}} <span class="badge warn">{{t "degraded"}}</span>{{end}}</p>
   </div>
   <div class="actions">
     <a class="btn" href="/api/v1/snapshots/{{.Snapshot.ID}}" download="mangwon-snapshot-{{.Snapshot.ID}}.json">
-      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9m0 0l-3.5-3.5M10 12l3.5-3.5M4 15h12"/></svg>JSON report</a>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9m0 0l-3.5-3.5M10 12l3.5-3.5M4 15h12"/></svg>{{t "JSON report"}}</a>
   </div>
 </div>
 {{end}}
 
 {{if .Older}}
 <div class="compare">
-  <span class="muted">Compare with</span>
+  <span class="muted">{{t "Compare with"}}</span>
   {{$id := .Doc.Snapshot.ID}}
-  <a class="chip{{if not .Doc.Diff.Base}} active{{end}}" href="/snapshots/{{$id}}">automatic</a>
-  {{range .Older}}<a class="chip" href="/snapshots/{{$id}}?base={{.ID}}">#{{.ID}}{{if .Degraded}} <span class="badge warn small">degraded</span>{{end}}</a>{{end}}
+  <a class="chip{{if not .Doc.Diff.Base}} active{{end}}" href="/snapshots/{{$id}}">{{t "automatic"}}</a>
+  {{range .Older}}<a class="chip" href="/snapshots/{{$id}}?base={{.ID}}">#{{.ID}}{{if .Degraded}} <span class="badge warn small">{{t "degraded"}}</span>{{end}}</a>{{end}}
 </div>
 {{end}}
 
@@ -31,16 +31,16 @@
 {{template "web" .}}
 {{template "hosts" .}}
 <section class="panel">
-  <div class="panel-head"><h2>Sources</h2></div>
+  <div class="panel-head"><h2>{{t "Sources"}}</h2></div>
   {{with .Collectors}}
   <table class="data">
-    <thead><tr><th>Source</th><th>Domain</th><th class="num">Found</th><th class="num">Time</th><th>Status</th></tr></thead>
+    <thead><tr><th>{{t "Source"}}</th><th>{{t "Domain"}}</th><th class="num">{{t "Found"}}</th><th class="num">{{t "Time"}}</th><th>{{t "Status"}}</th></tr></thead>
     <tbody>{{range .}}<tr>
       <td class="mono">{{.Collector}}</td><td class="mono">{{.Domain}}</td><td class="num">{{.Found}}</td><td class="num">{{.Elapsed}}</td>
-      <td>{{if .Error}}<span class="badge failed">failed</span> <span class="muted small">{{.Error}}</span>{{else}}<span class="badge ok">ok</span>{{end}}</td>
+      <td>{{if .Error}}<span class="badge failed">{{t "failed"}}</span> <span class="muted small">{{.Error}}</span>{{else}}<span class="badge ok">{{t "ok"}}</span>{{end}}</td>
     </tr>{{end}}</tbody>
   </table>
-  {{else}}<p class="empty-inline">No passive sources ran.</p>{{end}}
+  {{else}}<p class="empty-inline">{{t "No passive sources ran."}}</p>{{end}}
 </section>
 {{end}}
 {{end}}

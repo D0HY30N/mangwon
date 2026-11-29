@@ -79,6 +79,16 @@ type req struct {
 
 func do(t *testing.T, h http.Handler, r req) *http.Response {
 	t.Helper()
+	return serve(h, newRequest(r))
+}
+
+func serve(h http.Handler, hr *http.Request) *http.Response {
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, hr)
+	return rec.Result()
+}
+
+func newRequest(r req) *http.Request {
 	if r.method == "" {
 		r.method = http.MethodGet
 	}
@@ -93,9 +103,7 @@ func do(t *testing.T, h http.Handler, r req) *http.Response {
 	if r.cookie != "" {
 		hr.AddCookie(&http.Cookie{Name: cookieName, Value: r.cookie})
 	}
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, hr)
-	return rec.Result()
+	return hr
 }
 
 func body(t *testing.T, resp *http.Response) string {

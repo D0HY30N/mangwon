@@ -90,7 +90,7 @@ func New(cfg Config) (http.Handler, error) {
 	mux.HandleFunc("GET /api/v1/snapshots/{id}", s.apiSnapshot)
 	mux.HandleFunc("GET /api/v1/snapshots/{id}/diff", s.apiDiff)
 
-	return s.hostCheck(securityHeaders(s.auth(mux))), nil
+	return s.hostCheck(securityHeaders(s.auth(langSwitch(mux)))), nil
 }
 
 // hostCheck defeats DNS rebinding: only requests addressed to our own

@@ -30,7 +30,7 @@ func TestAttentionRules(t *testing.T) {
 		},
 		Collectors: []model.CollectorRun{{Collector: "crtsh", Domain: "example.com", Error: "502"}},
 	}
-	got := attention(doc)
+	got := attention(doc, english)
 	var summary []string
 	for _, a := range got {
 		summary = append(summary, a.Severity+":"+a.Title)
@@ -60,7 +60,7 @@ func TestAttentionStatusRules(t *testing.T) {
 		{"301", "302", false},
 	} {
 		doc := report.Document{Diff: diff.Report{Base: &model.Snapshot{}, Changed: []diff.Change{{Value: "x", Fields: []diff.FieldChange{{Field: "u status", Old: c.old, New: c.new}}}}}}
-		if got := len(attention(doc)) == 1; got != c.flagged {
+		if got := len(attention(doc, english)) == 1; got != c.flagged {
 			t.Errorf("%s -> %s flagged = %v, want %v", c.old, c.new, got, c.flagged)
 		}
 	}
@@ -73,14 +73,14 @@ func TestKPIDeltasUseTheDiffBaseline(t *testing.T) {
 		{Snapshot: model.Snapshot{ID: 1}, InScope: 10, WebServices: 9},
 	}
 	doc := report.Document{Summary: report.Summary{InScope: 12, WebServices: 9}, Diff: diff.Report{Base: &model.Snapshot{ID: 1}}}
-	k := kpis(doc, trend)
+	k := kpis(doc, trend, english)
 	if k[0].Delta != 2 || !k[0].Shown || k[0].DeltaText() != "+2" || k[0].DeltaClass() != "bad" {
 		t.Errorf("in scope KPI = %+v (%s, %s); deltas must be against #1, not the degraded #2", k[0], k[0].DeltaText(), k[0].DeltaClass())
 	}
 	if k[2].Delta != 0 || k[2].DeltaText() != "±0" || k[2].DeltaClass() != "flat" {
 		t.Errorf("web KPI = %+v", k[2])
 	}
-	first := kpis(report.Document{Diff: diff.Report{FirstScan: true}}, trend[:1])
+	first := kpis(report.Document{Diff: diff.Report{FirstScan: true}}, trend[:1], english)
 	if first[0].Shown {
 		t.Error("no baseline, no delta")
 	}
@@ -95,14 +95,14 @@ func TestStatusClass(t *testing.T) {
 }
 
 func TestChartsEscapeAndHandleEdges(t *testing.T) {
-	if lineChart(nil, nil) != "" || sparkline([]int{1}, "s1") != "" || bars(nil, 5) != "" {
+	if lineChart(nil, "", nil) != "" || sparkline([]int{1}, "s1") != "" || bars(nil, 5, english) != "" {
 		t.Error("empty inputs should render nothing")
 	}
-	svg := string(bars([]report.TechCount{{Name: `<script>x</script>`, Count: 2}}, 5))
+	svg := string(bars([]report.TechCount{{Name: `<script>x</script>`, Count: 2}}, 5, english))
 	if strings.Contains(svg, "<script>") || !strings.Contains(svg, "&lt;script&gt;") {
 		t.Errorf("bar labels must be escaped: %s", svg)
 	}
-	d := string(donut([]segment{{"A", "s1", 3}, {"B", "s2", 0}, {"C", "s3", 1}}))
+	d := string(donut([]segment{{"A", "s1", 3}, {"B", "s2", 0}, {"C", "s3", 1}}, english))
 	if strings.Count(d, `class="arc`) != 2 || !strings.Contains(d, ">4</text>") {
 		t.Errorf("donut should draw non-zero segments and the total: %s", d)
 	}
