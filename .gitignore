@@ -1,0 +1,19 @@
+# Build output
+/bin/
+/dist/
+/asm
+
+# Scan data: real scopes and results describe your assets — keep them out of git
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+/reports/
+scope.yaml
+!scope.example.yaml
+
+# Tooling
+.DS_Store
+.idea/
+.vscode/
+coverage.out
