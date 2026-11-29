@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -289,5 +290,58 @@ func TestDegradedSnapshotsAndLatestHealthy(t *testing.T) {
 	list, _ := db.ListSnapshots(ctx, "acme", 10)
 	if len(list) != 2 || !list[0].Degraded || list[1].Degraded {
 		t.Errorf("ListSnapshots degraded flags = %+v", list)
+	}
+}
+
+func TestScopesTrendAndHistory(t *testing.T) {
+	db, _ := open(t)
+	day := func(n int) time.Time { return t0.Add(time.Duration(n) * 24 * time.Hour) }
+	www := func(title string) model.Observation {
+		o := obs("www.example.com", model.ProbeAlive, "crtsh")
+		o.HTTP = []model.HTTPResult{{URL: "https://www.example.com", StatusCode: 200, Title: title}, {URL: "http://www.example.com", StatusCode: 301}}
+		return o
+	}
+	scan := func(scope string, n int, status model.SnapshotStatus, o ...model.Observation) int64 {
+		s, _ := db.CreateSnapshot(ctx, scope, "h", day(n))
+		if err := db.SaveObservations(ctx, s, o); err != nil {
+			t.Fatal(err)
+		}
+		db.FinishSnapshot(ctx, s.ID, status, day(n))
+		return s.ID
+	}
+	first := scan("acme", 0, model.SnapshotCompleted, www("Home"), obs("vpn.corp.example.com", model.ProbeSkipped, "crtsh"))
+	scan("acme", 1, model.SnapshotFailed) // not in trend or history
+	third := scan("acme", 2, model.SnapshotCompleted, www("Maintenance"), obs("api.example.com", model.ProbeDead, "crtsh"))
+	scan("beta", 0, model.SnapshotCompleted, obs("beta.example.org", model.ProbeAlive, "crtsh"))
+
+	scopes, err := db.Scopes(ctx)
+	if err != nil || !slices.Equal(scopes, []string{"acme", "beta"}) {
+		t.Fatalf("scopes = %v, %v", scopes, err)
+	}
+
+	trend, err := db.Trend(ctx, "acme", 10)
+	if err != nil || len(trend) != 2 {
+		t.Fatalf("trend = %+v, %v", trend, err)
+	}
+	newest, oldest := trend[0], trend[1]
+	if newest.Snapshot.ID != third || newest.Total != 2 || newest.InScope != 2 || newest.Alive != 1 || newest.OutOfScope != 0 || newest.WebServices != 2 {
+		t.Errorf("newest = %+v", newest)
+	}
+	if oldest.Snapshot.ID != first || oldest.Total != 2 || oldest.InScope != 1 || oldest.OutOfScope != 1 || oldest.WebServices != 2 {
+		t.Errorf("oldest = %+v", oldest)
+	}
+
+	hist, err := db.AssetHistory(ctx, "acme", model.KindHost, "www.example.com")
+	if err != nil || len(hist) != 2 {
+		t.Fatalf("history = %+v, %v", hist, err)
+	}
+	if hist[0].Snapshot.ID != first || hist[0].Observation.HTTP[0].Title != "Home" || hist[1].Observation.HTTP[0].Title != "Maintenance" {
+		t.Errorf("history = %+v", hist)
+	}
+	if h, _ := db.AssetHistory(ctx, "beta", model.KindHost, "www.example.com"); len(h) != 0 {
+		t.Errorf("history leaked across scopes: %+v", h)
+	}
+	if all, _ := db.Observations(ctx, third); len(all) != 2 {
+		t.Errorf("unfiltered Observations returned %d rows, want 2", len(all))
 	}
 }

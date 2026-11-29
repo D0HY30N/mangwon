@@ -11,6 +11,22 @@ import (
 	"github.com/D0HY30N/mangwon/internal/model"
 )
 
+// SnapshotCounts summarizes one snapshot for trend charts.
+type SnapshotCounts struct {
+	Snapshot    model.Snapshot `json:"snapshot"`
+	Total       int            `json:"total"`
+	InScope     int            `json:"in_scope"`
+	Alive       int            `json:"alive"`
+	OutOfScope  int            `json:"out_of_scope"`
+	WebServices int            `json:"web_services"`
+}
+
+// HistoryEntry is one snapshot's view of an asset.
+type HistoryEntry struct {
+	Snapshot    model.Snapshot    `json:"snapshot"`
+	Observation model.Observation `json:"observation"`
+}
+
 // ErrNotFound is returned when a requested snapshot does not exist.
 var ErrNotFound = errors.New("store: not found")
 
@@ -41,6 +57,15 @@ type Store interface {
 	ListSnapshots(ctx context.Context, scopeName string, limit int) ([]model.Snapshot, error)
 	// Observations returns a snapshot's observations sorted by kind, value.
 	Observations(ctx context.Context, snapshotID int64) ([]model.Observation, error)
+
+	// Scopes lists every scope name with at least one snapshot, sorted.
+	Scopes(ctx context.Context) ([]string, error)
+	// Trend returns per-snapshot counts for a scope's completed snapshots,
+	// newest first, for charts.
+	Trend(ctx context.Context, scopeName string, limit int) ([]SnapshotCounts, error)
+	// AssetHistory returns every observation of one asset across a scope's
+	// completed snapshots, oldest first.
+	AssetHistory(ctx context.Context, scopeName string, kind model.AssetKind, value string) ([]HistoryEntry, error)
 
 	Close() error
 }

@@ -315,18 +315,25 @@ func scanSnapshot(r rowScanner) (model.Snapshot, error) {
 	if err := r.Scan(&snap.ID, &snap.ScopeName, &snap.ScopeHash, &started, &finished, &snap.Status, &snap.Degraded); err != nil {
 		return model.Snapshot{}, err
 	}
+	if err := fillTimes(&snap, started, finished); err != nil {
+		return model.Snapshot{}, err
+	}
+	return snap, nil
+}
+
+func fillTimes(snap *model.Snapshot, started string, finished sql.NullString) error {
 	var err error
 	if snap.StartedAt, err = parseTS(started); err != nil {
-		return model.Snapshot{}, err
+		return err
 	}
 	if finished.Valid {
 		t, err := parseTS(finished.String)
 		if err != nil {
-			return model.Snapshot{}, err
+			return err
 		}
 		snap.FinishedAt = &t
 	}
-	return snap, nil
+	return nil
 }
 
 func notFound(err error) error {
@@ -391,6 +398,25 @@ func (s *DB) ListSnapshots(ctx context.Context, scopeName string, limit int) ([]
 
 // Observations implements store.Store.
 func (s *DB) Observations(ctx context.Context, snapshotID int64) ([]model.Observation, error) {
+	return s.loadObservations(ctx, snapshotID, "", "")
+}
+
+// observation loads one asset's observation in one snapshot.
+func (s *DB) observation(ctx context.Context, snapshotID int64, kind model.AssetKind, value string) (model.Observation, error) {
+	obs, err := s.loadObservations(ctx, snapshotID, kind, value)
+	if err != nil {
+		return model.Observation{}, err
+	}
+	if len(obs) == 0 {
+		return model.Observation{}, store.ErrNotFound
+	}
+	return obs[0], nil
+}
+
+// loadObservations loads a snapshot's observations, or only those of one
+// asset when kind is non-empty. The filter is a bound parameter, never
+// concatenated into the SQL.
+func (s *DB) loadObservations(ctx context.Context, snapshotID int64, kind model.AssetKind, value string) ([]model.Observation, error) {
 	sources, err := s.sourcesBySnapshot(ctx, snapshotID)
 	if err != nil {
 		return nil, err
@@ -398,8 +424,8 @@ func (s *DB) Observations(ctx context.Context, snapshotID int64) ([]model.Observ
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT a.id, a.kind, a.value, a.first_seen, a.last_seen, o.in_scope, o.probe_state, o.dns, o.http
 		FROM observations o JOIN assets a ON a.id = o.asset_id
-		WHERE o.snapshot_id = ?
-		ORDER BY a.kind, a.value`, snapshotID)
+		WHERE o.snapshot_id = ? AND (? = '' OR (a.kind = ? AND a.value = ?))
+		ORDER BY a.kind, a.value`, snapshotID, kind, kind, value)
 	if err != nil {
 		return nil, err
 	}
@@ -462,4 +488,106 @@ func (s *DB) sourcesBySnapshot(ctx context.Context, snapshotID int64) (map[int64
 		slices.Sort(out[id])
 	}
 	return out, rows.Err()
+}
+
+// Scopes implements store.Store.
+func (s *DB) Scopes(ctx context.Context) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT scope_name FROM snapshots ORDER BY scope_name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		out = append(out, name)
+	}
+	return out, rows.Err()
+}
+
+// Trend implements store.Store. The counts are aggregated in SQL in one
+// pass; json_array_length counts web endpoints inside the JSON column.
+func (s *DB) Trend(ctx context.Context, scopeName string, limit int) ([]store.SnapshotCounts, error) {
+	if limit <= 0 {
+		limit = 30
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT `+snapshotCols+`,
+			count(o.asset_id),
+			coalesce(sum(o.in_scope), 0),
+			coalesce(sum(o.probe_state = 'alive'), 0),
+			coalesce(sum(o.in_scope = 0), 0),
+			coalesce(sum(json_array_length(coalesce(o.http, '[]'))), 0)
+		FROM snapshots
+		LEFT JOIN observations o ON o.snapshot_id = snapshots.id
+		WHERE scope_name = ? AND status = 'completed'
+		GROUP BY snapshots.id
+		ORDER BY snapshots.id DESC
+		LIMIT ?`, scopeName, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []store.SnapshotCounts
+	for rows.Next() {
+		var (
+			c        store.SnapshotCounts
+			started  string
+			finished sql.NullString
+		)
+		if err := rows.Scan(&c.Snapshot.ID, &c.Snapshot.ScopeName, &c.Snapshot.ScopeHash, &started, &finished,
+			&c.Snapshot.Status, &c.Snapshot.Degraded, &c.Total, &c.InScope, &c.Alive, &c.OutOfScope, &c.WebServices); err != nil {
+			return nil, err
+		}
+		if err := fillTimes(&c.Snapshot, started, finished); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// AssetHistory implements store.Store.
+func (s *DB) AssetHistory(ctx context.Context, scopeName string, kind model.AssetKind, value string) ([]store.HistoryEntry, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT snapshots.id
+		FROM observations o
+		JOIN assets a ON a.id = o.asset_id
+		JOIN snapshots ON snapshots.id = o.snapshot_id
+		WHERE snapshots.scope_name = ? AND snapshots.status = 'completed' AND a.kind = ? AND a.value = ?
+		ORDER BY snapshots.id`, scopeName, kind, value)
+	if err != nil {
+		return nil, err
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// Reuse the regular loaders so DNS/HTTP JSON and sources decode exactly
+	// as everywhere else. One query per snapshot is fine at dashboard scale.
+	out := make([]store.HistoryEntry, 0, len(ids))
+	for _, id := range ids {
+		snap, err := s.GetSnapshot(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		o, err := s.observation(ctx, id, kind, value)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, store.HistoryEntry{Snapshot: snap, Observation: o})
+	}
+	return out, nil
 }
