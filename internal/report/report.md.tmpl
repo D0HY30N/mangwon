@@ -1,0 +1,121 @@
+{{- /*
+  Every value that a scanned host controls (title, server, tech, location,
+  diff values, collector errors) goes through `md`. Hostnames and IPs were
+  validated upstream and are rendered as inline `code`.
+*/ -}}
+# ASM report: {{md .Snapshot.ScopeName}}
+
+| | |
+|---|---|
+| Snapshot | #{{.Snapshot.ID}} ({{.Snapshot.Status}}) |
+| Started | {{ts .Snapshot.StartedAt}} |
+| Duration | {{duration .Snapshot}} |
+| Scope hash | {{code (short .Snapshot.ScopeHash)}} |
+| Generated | asm {{md .Version}}, {{ts .GeneratedAt}} |
+
+## Summary
+
+| Assets | In scope | Out of scope | Alive | Dead | Refused by IP policy | Web services |
+|---:|---:|---:|---:|---:|---:|---:|
+| {{.Summary.Total}} | {{.Summary.InScope}} | {{.Summary.OutOfScope}} | {{.Summary.Alive}} | {{.Summary.Dead}} | {{.Summary.IPBlocked}} | {{.Summary.WebServices}} |
+{{- with .Summary.TopTech}}
+
+**Top technologies:** {{range $i, $t := .}}{{if $i}}, {{end}}{{md $t.Name}} ({{$t.Count}}){{end}}
+{{- end}}
+
+## Changes
+{{with .Diff}}
+{{- if .FirstScan}}
+First scan of this scope: every asset below is new.
+{{- else}}
+Compared with snapshot #{{.Base.ID}} ({{ts .Base.StartedAt}}): **{{len .Added}} added, {{len .Removed}} removed, {{len .Changed}} changed.**
+{{- if .ScopeChanged}}
+
+> ⚠️ `scope.yaml` changed between these snapshots, so some differences may come from the scope rather than the internet.
+{{- end}}
+{{- range .FailedSources}}
+
+> ⚠️ Source {{code .Collector}} failed for {{code .Domain}} ({{md .Error}}). Removals it alone reported are marked below.
+{{- end}}
+
+### Added
+{{if .Added}}
+| Asset | In scope | State |
+|---|---|---|
+{{- range .Added}}
+| {{code .Value}} | {{if .InScope}}yes{{else}}no{{end}} | {{.New.ProbeState}} |
+{{- end}}
+{{- else}}
+None.
+{{- end}}
+
+### Removed
+{{if .Removed}}
+| Asset | Note |
+|---|---|
+{{- range .Removed}}
+| {{code .Value}} | {{with .Suspect}}⚠️ possibly false: {{md .}}{{end}} |
+{{- end}}
+{{- else}}
+None.
+{{- end}}
+
+### Changed
+{{if .Changed}}
+| Asset | Field | Before | After |
+|---|---|---|---|
+{{- range $c := .Changed}}{{range .Fields}}
+| {{code $c.Value}} | {{md .Field}} | {{md .Old}} | {{md .New}} |
+{{- end}}{{end}}
+{{- else}}
+None.
+{{- end}}
+{{- end}}
+{{- end}}
+
+## Web services
+{{with web .Assets}}
+| URL | Status | Title | Server | Tech |
+|---|---:|---|---|---|
+{{- range .}}
+| {{code .URL}} | {{.StatusCode}}{{with .Location}} → {{md .}}{{end}} | {{md .Title}} | {{md .WebServer}} | {{list .Tech}} |
+{{- end}}
+{{- else}}
+None found.
+{{- end}}
+
+## Hosts in scope
+{{with filter .Assets "alive" "dead"}}
+| Host | State | IPs | CNAME | Sources |
+|---|---|---|---|---|
+{{- range .}}
+| {{code .Asset.Value}} | {{.ProbeState}} | {{list (ips .DNS)}} | {{list (cnames .DNS)}} | {{list .Sources}} |
+{{- end}}
+{{- else}}
+None.
+{{- end}}
+
+## Discovered but not probed
+{{with filter .Assets "skipped_ip_policy" "skipped_out_of_scope"}}
+| Host | Reason | Sources |
+|---|---|---|
+{{- range .}}
+| {{code .Asset.Value}} | {{if eq .ProbeState "skipped_ip_policy"}}resolves to {{list (ips .DNS)}}, refused by IP policy{{else}}outside scope.yaml{{end}} | {{list .Sources}} |
+{{- end}}
+{{- else}}
+None.
+{{- end}}
+
+## Sources
+{{with .Collectors}}
+| Source | Domain | Found | Time | Status |
+|---|---|---:|---:|---|
+{{- range .}}
+| {{code .Collector}} | {{code .Domain}} | {{.Found}} | {{.Elapsed}} | {{if .Error}}❌ {{md .Error}}{{else}}ok{{end}} |
+{{- end}}
+{{- else}}
+No passive sources ran.
+{{- end}}
+
+---
+*Only assets inside `scope.yaml` received active requests. Out-of-scope names were recorded from passive sources only.*
