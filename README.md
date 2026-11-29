@@ -309,7 +309,7 @@ Safeguards: the server URL must be a loopback address and the extension bypasses
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph passive["Passive discovery · no traffic to targets"]
         CT[crt.sh] --> FAN((fan-in))
         SF[subfinder] --> FAN

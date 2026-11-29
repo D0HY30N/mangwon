@@ -310,7 +310,7 @@ Burp에서 **Extensions → Installed → Add → Java**로 jar를 추가하고,
 ## 아키텍처
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph passive["수동 수집 · 대상에 요청 없음"]
         CT[crt.sh] --> FAN((fan-in))
         SF[subfinder] --> FAN
