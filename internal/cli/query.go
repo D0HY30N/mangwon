@@ -63,6 +63,9 @@ func (a *app) diffCmd() *cobra.Command {
 	return cmd
 }
 
+// maxSuspectLines caps how many possibly false removals printDiff lists.
+const maxSuspectLines = 20
+
 // printDiff writes a terminal-friendly diff. Values from scanned hosts are
 // printed with strconv.Quote, which escapes control characters: a page
 // title must not be able to send escape sequences to the user's terminal.
@@ -89,12 +92,21 @@ func printDiff(w io.Writer, r diff.Report) {
 		}
 		fmt.Fprintf(w, "+ %s (%s)\n", c.Value, state)
 	}
+	// Confirmed removals first. Suspect ones can number in the thousands
+	// when a big source fails, so only a sample is listed.
+	var suspect []diff.Change
 	for _, c := range r.Removed {
 		if c.Suspect != "" {
-			fmt.Fprintf(w, "- %s  [possibly false: %s]\n", c.Value, c.Suspect)
-		} else {
-			fmt.Fprintf(w, "- %s\n", c.Value)
+			suspect = append(suspect, c)
+			continue
 		}
+		fmt.Fprintf(w, "- %s\n", c.Value)
+	}
+	for _, c := range suspect[:min(len(suspect), maxSuspectLines)] {
+		fmt.Fprintf(w, "- %s  [possibly false: %s]\n", c.Value, c.Suspect)
+	}
+	if n := len(suspect) - maxSuspectLines; n > 0 {
+		fmt.Fprintf(w, "  ...and %d more possibly false removals (their sources failed or did not run); see --json\n", n)
 	}
 	for _, c := range r.Changed {
 		fmt.Fprintf(w, "~ %s\n", c.Value)

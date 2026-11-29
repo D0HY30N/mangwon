@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,6 +27,7 @@ type world struct {
 	dns    map[string]string // host -> IPv4
 	titles map[string]string // host -> page title
 	block  bool              // resolver hangs until cancelled
+	fail   error             // the passive source fails after sending its hosts
 }
 
 func (w *world) Name() string { return "fake" }
@@ -38,7 +41,7 @@ func (w *world) Collect(ctx context.Context, _ string, out chan<- model.Discover
 			return err
 		}
 	}
-	return nil
+	return w.fail
 }
 
 func (w *world) Resolve(ctx context.Context, t scope.Target) (*model.DNSResult, error) {
@@ -239,5 +242,37 @@ func TestParseEndpoints(t *testing.T) {
 		if _, err := parseEndpoints(bad); err == nil {
 			t.Errorf("parseEndpoints(%q) should fail", bad)
 		}
+	}
+}
+
+// A source outage makes everything only it reported look removed. Those
+// removals must be flagged, sampled in the terminal, and must not trip
+// --fail-on-change.
+func TestSourceOutageDoesNotRaiseAlarm(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	for i := range 30 {
+		e.world.hosts = append(e.world.hosts, fmt.Sprintf("h%02d.example.com", i))
+	}
+	if code, out, _ := e.asm(ctx, "scan", "-s", e.scope()); code != exitOK {
+		t.Fatalf("first scan: exit %d\n%s", code, out)
+	}
+
+	e.world.hosts = nil
+	e.world.fail = errors.New("upstream 502")
+	code, out, _ := e.asm(ctx, "scan", "-s", e.scope(), "--fail-on-change")
+	if code != exitOK {
+		t.Fatalf("outage scan: exit %d, want 0 (only possibly false removals)\n%s", code, out)
+	}
+	if !strings.Contains(out, "32 removed (32 possibly false)") || !strings.Contains(out, `source fake failed for example.com: "upstream 502"`) {
+		t.Errorf("summary should explain the outage:\n%s", out)
+	}
+
+	_, out, _ = e.asm(ctx, "diff", "--scope", "acme")
+	if n := strings.Count(out, "[possibly false:"); n != maxSuspectLines {
+		t.Errorf("listed %d suspect removals, want a sample of %d", n, maxSuspectLines)
+	}
+	if !strings.Contains(out, "...and 12 more possibly false removals") {
+		t.Errorf("diff should say how many were left out:\n%s", out)
 	}
 }

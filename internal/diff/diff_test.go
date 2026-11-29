@@ -263,3 +263,20 @@ func TestLoad(t *testing.T) {
 		t.Fatal("missing explicit base should be an error")
 	}
 }
+
+func TestHasConfirmedChanges(t *testing.T) {
+	failed := []model.CollectorRun{{Collector: "crtsh", Domain: "example.com", Error: "502"}}
+	gone := []model.Observation{host("a.example.com", model.ProbeAlive, "crtsh")}
+	r := Compare(Input{Base: base, Head: head, HeadRuns: failed, BaseObs: gone}, Options{})
+	if r.Empty() || r.HasConfirmedChanges() {
+		t.Fatalf("only suspect removals: Empty=%v HasConfirmedChanges=%v, want false/false", r.Empty(), r.HasConfirmedChanges())
+	}
+	r = Compare(Input{Base: base, Head: head, HeadRuns: ok, BaseObs: gone}, Options{})
+	if !r.HasConfirmedChanges() {
+		t.Fatal("a removal reported by a source that worked is a confirmed change")
+	}
+	r = Compare(Input{Base: base, Head: head, HeadRuns: failed, HeadObs: gone}, Options{})
+	if !r.HasConfirmedChanges() {
+		t.Fatal("an addition is always a confirmed change")
+	}
+}

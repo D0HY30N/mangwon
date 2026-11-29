@@ -66,6 +66,21 @@ type Report struct {
 // Empty reports whether nothing changed.
 func (r Report) Empty() bool { return len(r.Added)+len(r.Removed)+len(r.Changed) == 0 }
 
+// HasConfirmedChanges is like !Empty but ignores suspect removals. Alerting
+// should use it: when crt.sh is down, every name only it knew about would
+// otherwise "disappear" and trigger an alarm.
+func (r Report) HasConfirmedChanges() bool {
+	if len(r.Added) > 0 || len(r.Changed) > 0 {
+		return true
+	}
+	for _, c := range r.Removed {
+		if c.Suspect == "" {
+			return true
+		}
+	}
+	return false
+}
+
 // Options tunes noise.
 type Options struct {
 	// IgnoreIPChanges skips A/AAAA differences. Useful for hosts behind

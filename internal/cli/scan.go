@@ -66,7 +66,7 @@ func (a *app) scanCmd() *cobra.Command {
 	fl.StringVar(&f.httpPorts, "http-ports", "https:443,http:80", "scheme:port pairs to probe on every host")
 	fl.DurationVar(&f.httpTimeout, "http-timeout", 10*time.Second, "per-request HTTP timeout")
 	fl.StringVar(&f.outDir, "out", "", "also write <scope>-<snapshot>.md and .json reports to this directory")
-	fl.BoolVar(&f.failOnChange, "fail-on-change", false, "exit with status 3 if anything changed since the previous snapshot")
+	fl.BoolVar(&f.failOnChange, "fail-on-change", false, "exit with status 3 on changes since the previous snapshot (possibly false removals excluded)")
 	fl.BoolVar(&f.ignoreIP, "ignore-ip-changes", false, "don't report A/AAAA changes (rotating CDN addresses)")
 	cmd.MarkFlagRequired("scope")
 	return cmd
@@ -125,7 +125,9 @@ func (a *app) runScan(cmd *cobra.Command, f scanFlags) error {
 		}
 		fmt.Fprintf(a.stdout, "Reports: %s\n", strings.Join(paths, ", "))
 	}
-	if f.failOnChange && !doc.Diff.FirstScan && !doc.Diff.Empty() {
+	// Suspect removals (their sources failed this run) don't count: a crt.sh
+	// outage must not page anyone.
+	if f.failOnChange && !doc.Diff.FirstScan && doc.Diff.HasConfirmedChanges() {
 		return &codeError{code: exitChanged}
 	}
 	return nil
