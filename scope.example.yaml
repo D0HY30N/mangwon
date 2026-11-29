@@ -1,4 +1,4 @@
-# asm scope file. Copy to scope.yaml (ignored by git) and edit.
+# mangwon scope file. Copy to scope.yaml (ignored by git) and edit.
 #
 # Assets outside this scope are recorded when discovered passively
 # (crt.sh, subfinder) but never receive an active request (DNS, HTTP).

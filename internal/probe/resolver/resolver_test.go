@@ -15,9 +15,9 @@ import (
 
 	"github.com/miekg/dns"
 
-	"github.com/D0HY30N/asm/internal/model"
-	"github.com/D0HY30N/asm/internal/probe"
-	"github.com/D0HY30N/asm/internal/scope"
+	"github.com/D0HY30N/mangwon/internal/model"
+	"github.com/D0HY30N/mangwon/internal/probe"
+	"github.com/D0HY30N/mangwon/internal/scope"
 )
 
 // fakeDNS is a real DNS server on 127.0.0.1 (UDP and TCP on one port) whose
@@ -267,8 +267,8 @@ func TestLive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, _ := scope.Parse([]byte("name: t\nauthorized: true\ndomains: [example.com, github.com, asm-zz9-nonexistent-4821.com]\n"))
-	for _, host := range []string{"example.com", "www.github.com", "asm-zz9-nonexistent-4821.com"} {
+	s, _ := scope.Parse([]byte("name: t\nauthorized: true\ndomains: [example.com, github.com, mangwon-zz9-nonexistent-4821.com]\n"))
+	for _, host := range []string{"example.com", "www.github.com", "mangwon-zz9-nonexistent-4821.com"} {
 		tg, _ := s.Authorize(host)
 		res, err := r.Resolve(context.Background(), tg)
 		if err != nil {

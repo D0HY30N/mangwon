@@ -11,8 +11,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/D0HY30N/asm/internal/diff"
-	"github.com/D0HY30N/asm/internal/report"
+	"github.com/D0HY30N/mangwon/internal/diff"
+	"github.com/D0HY30N/mangwon/internal/report"
 )
 
 func (a *app) diffCmd() *cobra.Command {
@@ -25,9 +25,9 @@ func (a *app) diffCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "diff",
 		Short: "Show what changed between two snapshots",
-		Example: `  asm diff --scope acme            # latest snapshot vs. the one before
-  asm diff --base 3 --head 7
-  asm diff --scope acme --json | jq '.added[].value'`,
+		Example: `  mangwon diff --scope acme            # latest snapshot vs. the one before
+  mangwon diff --base 3 --head 7
+  mangwon diff --scope acme --json | jq '.added[].value'`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
@@ -89,7 +89,7 @@ func printDiff(w io.Writer, r diff.Report) {
 		fmt.Fprintf(w, "! source %s failed for %s: %s\n", s.Collector, s.Domain, strconv.Quote(s.Error))
 	}
 	if r.FirstScan {
-		return // listing every asset as "+" is what `asm report` is for
+		return // listing every asset as "+" is what `mangwon report` is for
 	}
 	for _, c := range r.Added {
 		state := "out of scope"
@@ -133,8 +133,8 @@ func (a *app) reportCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "report",
 		Short: "Render a snapshot as Markdown or JSON",
-		Example: `  asm report --scope acme > report.md
-  asm report --snapshot 7 --format json -o report.json`,
+		Example: `  mangwon report --scope acme > report.md
+  mangwon report --snapshot 7 --format json -o report.json`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if format != "md" && format != "json" {

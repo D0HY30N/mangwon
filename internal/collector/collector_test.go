@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/D0HY30N/asm/internal/model"
+	"github.com/D0HY30N/mangwon/internal/model"
 )
 
 // fake is a test double: it implements Collector without any network.

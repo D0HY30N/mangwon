@@ -11,16 +11,16 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/D0HY30N/asm/internal/collector"
-	"github.com/D0HY30N/asm/internal/collector/crtsh"
-	"github.com/D0HY30N/asm/internal/collector/subfinder"
-	"github.com/D0HY30N/asm/internal/diff"
-	"github.com/D0HY30N/asm/internal/pipeline"
-	"github.com/D0HY30N/asm/internal/probe"
-	"github.com/D0HY30N/asm/internal/probe/resolver"
-	"github.com/D0HY30N/asm/internal/probe/web"
-	"github.com/D0HY30N/asm/internal/report"
-	"github.com/D0HY30N/asm/internal/scope"
+	"github.com/D0HY30N/mangwon/internal/collector"
+	"github.com/D0HY30N/mangwon/internal/collector/crtsh"
+	"github.com/D0HY30N/mangwon/internal/collector/subfinder"
+	"github.com/D0HY30N/mangwon/internal/diff"
+	"github.com/D0HY30N/mangwon/internal/pipeline"
+	"github.com/D0HY30N/mangwon/internal/probe"
+	"github.com/D0HY30N/mangwon/internal/probe/resolver"
+	"github.com/D0HY30N/mangwon/internal/probe/web"
+	"github.com/D0HY30N/mangwon/internal/report"
+	"github.com/D0HY30N/mangwon/internal/scope"
 )
 
 type scanFlags struct {
@@ -46,9 +46,9 @@ func (a *app) scanCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "scan",
 		Short: "Discover and probe assets in scope, store a snapshot, report changes",
-		Example: `  asm scan -s scope.yaml
-  asm scan -s scope.yaml --out reports/ --fail-on-change
-  asm scan -s scope.yaml --no-subfinder --http-ports https:443,http:80,https:8443`,
+		Example: `  mangwon scan -s scope.yaml
+  mangwon scan -s scope.yaml --out reports/ --fail-on-change
+  mangwon scan -s scope.yaml --no-subfinder --http-ports https:443,http:80,https:8443`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return a.runScan(cmd, f) },
 	}
@@ -159,7 +159,7 @@ func printScanSummary(w io.Writer, res pipeline.Result, d diff.Report) {
 				suspect++
 			}
 		}
-		fmt.Fprintf(w, "Changes since #%d%s: %d added, %d removed (%d possibly false), %d changed. Run `asm diff --scope %s` for details.\n",
+		fmt.Fprintf(w, "Changes since #%d%s: %d added, %d removed (%d possibly false), %d changed. Run `mangwon diff --scope %s` for details.\n",
 			d.Base.ID, baselineNote(d), len(d.Added), len(d.Removed), suspect, len(d.Changed), res.Snapshot.ScopeName)
 	}
 	if res.Snapshot.Degraded {

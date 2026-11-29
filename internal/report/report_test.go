@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/D0HY30N/asm/internal/diff"
-	"github.com/D0HY30N/asm/internal/model"
-	"github.com/D0HY30N/asm/internal/store/sqlite"
+	"github.com/D0HY30N/mangwon/internal/diff"
+	"github.com/D0HY30N/mangwon/internal/model"
+	"github.com/D0HY30N/mangwon/internal/store/sqlite"
 )
 
 // Golden-file testing: the expected Markdown lives in testdata/. After an
@@ -190,7 +190,7 @@ func TestJSON(t *testing.T) {
 
 func TestBuildFromStore(t *testing.T) {
 	ctx := context.Background()
-	db, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "asm.db"))
+	db, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "mangwon.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

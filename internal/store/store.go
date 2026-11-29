@@ -8,7 +8,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/D0HY30N/asm/internal/model"
+	"github.com/D0HY30N/mangwon/internal/model"
 )
 
 // ErrNotFound is returned when a requested snapshot does not exist.

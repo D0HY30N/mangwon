@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/D0HY30N/asm/internal/collector"
-	"github.com/D0HY30N/asm/internal/model"
-	"github.com/D0HY30N/asm/internal/scope"
-	"github.com/D0HY30N/asm/internal/store/sqlite"
+	"github.com/D0HY30N/mangwon/internal/collector"
+	"github.com/D0HY30N/mangwon/internal/model"
+	"github.com/D0HY30N/mangwon/internal/scope"
+	"github.com/D0HY30N/mangwon/internal/store/sqlite"
 )
 
 // ---- fakes -------------------------------------------------------------
@@ -111,7 +111,7 @@ func setup(t *testing.T, y string) (*scope.Scope, *sqlite.DB) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	db, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "asm.db"))
+	db, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "mangwon.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

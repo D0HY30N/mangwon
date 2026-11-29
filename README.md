@@ -1,8 +1,10 @@
-# asm — Attack Surface Management in Go
+# mangwon (망원) — Attack Surface Management in Go
 
-[![CI](https://github.com/D0HY30N/asm/actions/workflows/ci.yml/badge.svg)](https://github.com/D0HY30N/asm/actions/workflows/ci.yml)
+[![CI](https://github.com/D0HY30N/mangwon/actions/workflows/ci.yml/badge.svg)](https://github.com/D0HY30N/mangwon/actions/workflows/ci.yml)
 
 > A Go CLI that discovers an organization's external hosts from passive sources, probes **only what is in scope**, stores every run as a SQLite snapshot, and reports what changed.
+
+**망원(望遠)**: "멀리 바라본다". 조직의 외부 경계를 멀리서 관찰하고, 무엇이 바뀌었는지 알려준다는 뜻으로 지었습니다.
 
 외부에 노출된 서브도메인과 웹 서비스를 수동 소스(인증서 투명성 로그, subfinder)로 수집하고, `scope.yaml`에 허용된 자산만 능동 확인(DNS, HTTP)한 뒤, 실행마다 스냅샷으로 저장해 **직전 스캔 대비 무엇이 새로 생기고, 사라지고, 바뀌었는지** 알려주는 도구입니다.
 
@@ -94,13 +96,13 @@ erDiagram
 Go 1.26 이상이 필요합니다.
 
 ```bash
-go install github.com/D0HY30N/asm/cmd/asm@latest
+go install github.com/D0HY30N/mangwon/cmd/mangwon@latest
 ```
 
 또는 소스에서 빌드합니다.
 
 ```bash
-git clone https://github.com/D0HY30N/asm && cd asm && make build   # ./bin/asm
+git clone https://github.com/D0HY30N/mangwon && cd mangwon && make build   # ./bin/mangwon
 ```
 
 ## 빠른 시작
@@ -108,7 +110,7 @@ git clone https://github.com/D0HY30N/asm && cd asm && make build   # ./bin/asm
 ```bash
 cp scope.example.yaml scope.yaml   # scope.yaml은 .gitignore 대상
 $EDITOR scope.yaml                 # 도메인·대역 입력 후 authorized: true
-asm scan -s scope.yaml --out reports/
+mangwon scan -s scope.yaml --out reports/
 ```
 
 ```text
@@ -124,8 +126,8 @@ Reports: reports/demo-1.md, reports/demo-1.json
 다음 스캔부터는 변화가 보고됩니다. 아래는 출력 형식을 보여주는 예시입니다.
 
 ```bash
-asm scan -s scope.yaml --fail-on-change   # 변화가 있으면 exit 3
-asm diff --scope demo
+mangwon scan -s scope.yaml --fail-on-change   # 변화가 있으면 exit 3
+mangwon diff --scope demo
 ```
 
 ```text
@@ -162,15 +164,15 @@ strict_ip: false          # true면 해석된 IP가 모두 cidrs 안에 있어�
 
 | 명령 | 설명 |
 |---|---|
-| `asm scan -s scope.yaml` | 수집 → 확인 → 스냅샷 저장 → 변화 요약 |
-| `asm diff --scope NAME` | 최신 스냅샷과 기준선 비교 (`--base`, `--head`, `--json`) |
-| `asm report --scope NAME` | Markdown/JSON 리포트 (`-f json`, `-o file`) |
-| `asm snapshots --scope NAME` | 저장된 스냅샷 목록 |
-| `asm version` | 버전 |
+| `mangwon scan -s scope.yaml` | 수집 → 확인 → 스냅샷 저장 → 변화 요약 |
+| `mangwon diff --scope NAME` | 최신 스냅샷과 기준선 비교 (`--base`, `--head`, `--json`) |
+| `mangwon report --scope NAME` | Markdown/JSON 리포트 (`-f json`, `-o file`) |
+| `mangwon snapshots --scope NAME` | 저장된 스냅샷 목록 |
+| `mangwon version` | 버전 |
 
 자주 쓰는 옵션은 다음과 같습니다.
 
-- `--db asm.db`: 데이터베이스 경로
+- `--db mangwon.db`: 데이터베이스 경로
 - `--http-ports https:443,http:80,https:8443`: 확인할 웹 포트
 - `--dns-rate`, `--http-rate`: 초당 요청 수
 - `--ignore-ip-changes`: CDN IP 순환 무시
@@ -201,7 +203,7 @@ make live    # 실제 crt.sh, subfinder 소스, 공개 DNS, example.com 질의 (
 ## 프로젝트 구조
 
 ```text
-cmd/asm/              진입점
+cmd/mangwon/              진입점
 internal/
   scope/              scope.yaml, 호스트/IP 게이트
   collector/          Collector interface, fan-in runner

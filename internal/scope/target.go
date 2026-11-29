@@ -4,7 +4,7 @@ import (
 	"net/netip"
 	"slices"
 
-	"github.com/D0HY30N/asm/internal/model"
+	"github.com/D0HY30N/mangwon/internal/model"
 )
 
 // Target is a host that passed the host gate: resolving it via DNS is allowed.

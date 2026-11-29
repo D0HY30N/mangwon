@@ -24,10 +24,10 @@ import (
 	"text/template"
 	"time"
 
-	"github.com/D0HY30N/asm/internal/diff"
-	"github.com/D0HY30N/asm/internal/model"
-	"github.com/D0HY30N/asm/internal/store"
-	"github.com/D0HY30N/asm/internal/version"
+	"github.com/D0HY30N/mangwon/internal/diff"
+	"github.com/D0HY30N/mangwon/internal/model"
+	"github.com/D0HY30N/mangwon/internal/store"
+	"github.com/D0HY30N/mangwon/internal/version"
 )
 
 // Document is the report's data model; the JSON output is exactly this.
@@ -80,7 +80,7 @@ func Build(ctx context.Context, st store.Store, snapshotID int64, opts diff.Opti
 // New assembles a Document from already-loaded data (handy for tests).
 func New(snap model.Snapshot, obs []model.Observation, runs []model.CollectorRun, d diff.Report, now time.Time) Document {
 	return Document{
-		Tool:        "asm",
+		Tool:        "mangwon",
 		Version:     version.Version,
 		GeneratedAt: now.UTC(),
 		Snapshot:    snap,

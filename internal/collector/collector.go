@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/D0HY30N/asm/internal/model"
+	"github.com/D0HY30N/mangwon/internal/model"
 )
 
 // Collector is a passive discovery source. Adding a source means writing one

@@ -23,7 +23,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/D0HY30N/asm/internal/model"
+	"github.com/D0HY30N/mangwon/internal/model"
 )
 
 // fileConfig mirrors scope.yaml. It is unexported: the rest of the program

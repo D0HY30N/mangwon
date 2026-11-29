@@ -1,4 +1,4 @@
-module github.com/D0HY30N/asm
+module github.com/D0HY30N/mangwon
 
 go 1.26.0
 

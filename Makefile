@@ -1,14 +1,14 @@
-# asm build helpers. Everything is pure Go (CGO_ENABLED=0), so every target
+# mangwon build helpers. Everything is pure Go (CGO_ENABLED=0), so every target
 # cross-compiles from any machine.
 
 VERSION   ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-LDFLAGS   := -s -w -X github.com/D0HY30N/asm/internal/version.Version=$(VERSION)
+LDFLAGS   := -s -w -X github.com/D0HY30N/mangwon/internal/version.Version=$(VERSION)
 PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
 
 .PHONY: build test race live lint cross clean
 
-build: ## build ./bin/asm for this machine
-	CGO_ENABLED=0 go build -trimpath -ldflags '$(LDFLAGS)' -o bin/asm ./cmd/asm
+build: ## build ./bin/mangwon for this machine
+	CGO_ENABLED=0 go build -trimpath -ldflags '$(LDFLAGS)' -o bin/mangwon ./cmd/mangwon
 
 test: ## offline unit and integration tests
 	go test ./...
@@ -27,7 +27,7 @@ cross: ## release binaries for every platform into ./dist
 	@for p in $(PLATFORMS); do \
 		os=$${p%/*}; arch=$${p#*/}; ext=; [ "$$os" = windows ] && ext=.exe; \
 		echo "building $$os/$$arch"; \
-		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags '$(LDFLAGS)' -o dist/asm-$$os-$$arch$$ext ./cmd/asm || exit 1; \
+		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags '$(LDFLAGS)' -o dist/mangwon-$$os-$$arch$$ext ./cmd/mangwon || exit 1; \
 	done
 
 clean: ## delete build output

@@ -22,12 +22,12 @@ import (
 	"golang.org/x/sync/errgroup"
 	"golang.org/x/time/rate"
 
-	"github.com/D0HY30N/asm/internal/collector"
-	"github.com/D0HY30N/asm/internal/model"
-	"github.com/D0HY30N/asm/internal/pool"
-	"github.com/D0HY30N/asm/internal/probe"
-	"github.com/D0HY30N/asm/internal/scope"
-	"github.com/D0HY30N/asm/internal/store"
+	"github.com/D0HY30N/mangwon/internal/collector"
+	"github.com/D0HY30N/mangwon/internal/model"
+	"github.com/D0HY30N/mangwon/internal/pool"
+	"github.com/D0HY30N/mangwon/internal/probe"
+	"github.com/D0HY30N/mangwon/internal/scope"
+	"github.com/D0HY30N/mangwon/internal/store"
 )
 
 // Limits bounds one active stage: Workers caps concurrency, PerSecond caps

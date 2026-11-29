@@ -15,8 +15,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/D0HY30N/asm/internal/model"
-	"github.com/D0HY30N/asm/internal/store"
+	"github.com/D0HY30N/mangwon/internal/model"
+	"github.com/D0HY30N/mangwon/internal/store"
 )
 
 // Kind classifies a change.

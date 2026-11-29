@@ -43,10 +43,10 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/charset"
 
-	"github.com/D0HY30N/asm/internal/model"
-	"github.com/D0HY30N/asm/internal/probe"
-	"github.com/D0HY30N/asm/internal/scope"
-	"github.com/D0HY30N/asm/internal/version"
+	"github.com/D0HY30N/mangwon/internal/model"
+	"github.com/D0HY30N/mangwon/internal/probe"
+	"github.com/D0HY30N/mangwon/internal/scope"
+	"github.com/D0HY30N/mangwon/internal/version"
 )
 
 // Endpoint is one scheme/port pair to try on every host.

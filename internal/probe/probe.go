@@ -13,8 +13,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/D0HY30N/asm/internal/model"
-	"github.com/D0HY30N/asm/internal/scope"
+	"github.com/D0HY30N/mangwon/internal/model"
+	"github.com/D0HY30N/mangwon/internal/scope"
 )
 
 // ErrInvalidTarget is returned for a zero-value target. Go cannot stop

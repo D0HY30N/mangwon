@@ -3,7 +3,7 @@
   diff values, collector errors) goes through `md`. Hostnames and IPs were
   validated upstream and are rendered as inline `code`.
 */ -}}
-# ASM report: {{md .Snapshot.ScopeName}}
+# Attack surface report: {{md .Snapshot.ScopeName}}
 
 | | |
 |---|---|
@@ -11,7 +11,7 @@
 | Started | {{ts .Snapshot.StartedAt}} |
 | Duration | {{duration .Snapshot}} |
 | Scope hash | {{code (short .Snapshot.ScopeHash)}} |
-| Generated | asm {{md .Version}}, {{ts .GeneratedAt}} |
+| Generated | mangwon {{md .Version}}, {{ts .GeneratedAt}} |
 
 ## Summary
 

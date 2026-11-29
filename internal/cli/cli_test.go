@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/D0HY30N/asm/internal/collector"
-	"github.com/D0HY30N/asm/internal/model"
-	"github.com/D0HY30N/asm/internal/probe"
-	"github.com/D0HY30N/asm/internal/report"
-	"github.com/D0HY30N/asm/internal/scope"
+	"github.com/D0HY30N/mangwon/internal/collector"
+	"github.com/D0HY30N/mangwon/internal/model"
+	"github.com/D0HY30N/mangwon/internal/probe"
+	"github.com/D0HY30N/mangwon/internal/report"
+	"github.com/D0HY30N/mangwon/internal/scope"
 )
 
 // world is a fake internet the tests can change between scans.
@@ -96,11 +96,11 @@ func newEnv(t *testing.T) *env {
 	}}
 }
 
-// asm runs the real command tree in-process and returns exit code and output.
-func (e *env) asm(ctx context.Context, args ...string) (int, string, string) {
+// mangwon runs the real command tree in-process and returns exit code and output.
+func (e *env) mangwon(ctx context.Context, args ...string) (int, string, string) {
 	e.t.Helper()
 	var stdout, stderr bytes.Buffer
-	args = append([]string{"--db", filepath.Join(e.dir, "asm.db"), "--log-level", "warn"}, args...)
+	args = append([]string{"--db", filepath.Join(e.dir, "mangwon.db"), "--log-level", "warn"}, args...)
 	code := run(ctx, args, &stdout, &stderr, e.world.deps())
 	return code, stdout.String(), stderr.String()
 }
@@ -111,7 +111,7 @@ func TestScanDiffReportFlow(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 
-	code, out, errOut := e.asm(ctx, "scan", "-s", e.scope())
+	code, out, errOut := e.mangwon(ctx, "scan", "-s", e.scope())
 	if code != exitOK {
 		t.Fatalf("first scan: exit %d\n%s%s", code, out, errOut)
 	}
@@ -127,7 +127,7 @@ func TestScanDiffReportFlow(t *testing.T) {
 	e.world.titles["www.example.com"] = "Maintenance \x1b[2J" // includes a terminal escape
 
 	reports := filepath.Join(e.dir, "reports")
-	code, out, _ = e.asm(ctx, "scan", "-s", e.scope(), "--out", reports, "--fail-on-change")
+	code, out, _ = e.mangwon(ctx, "scan", "-s", e.scope(), "--out", reports, "--fail-on-change")
 	if code != exitChanged {
 		t.Fatalf("second scan with --fail-on-change: exit %d, want %d\n%s", code, exitChanged, out)
 	}
@@ -144,7 +144,7 @@ func TestScanDiffReportFlow(t *testing.T) {
 		}
 	}
 
-	code, out, _ = e.asm(ctx, "diff", "--scope", "acme")
+	code, out, _ = e.mangwon(ctx, "diff", "--scope", "acme")
 	if code != exitOK {
 		t.Fatalf("diff: exit %d", code)
 	}
@@ -158,7 +158,7 @@ func TestScanDiffReportFlow(t *testing.T) {
 		t.Error("diff printed a raw escape sequence from a page title to the terminal")
 	}
 
-	code, out, _ = e.asm(ctx, "report", "--scope", "acme", "--format", "json")
+	code, out, _ = e.mangwon(ctx, "report", "--scope", "acme", "--format", "json")
 	var doc report.Document
 	if code != exitOK || json.Unmarshal([]byte(out), &doc) != nil {
 		t.Fatalf("report json: exit %d\n%s", code, out)
@@ -167,13 +167,13 @@ func TestScanDiffReportFlow(t *testing.T) {
 		t.Errorf("report = snapshot %d, added %d", doc.Snapshot.ID, len(doc.Diff.Added))
 	}
 
-	code, out, _ = e.asm(ctx, "snapshots", "--scope", "acme")
+	code, out, _ = e.mangwon(ctx, "snapshots", "--scope", "acme")
 	if code != exitOK || !strings.Contains(out, "ID  STATUS") || strings.Count(out, "completed") != 2 {
 		t.Errorf("snapshots: exit %d\n%s", code, out)
 	}
 
 	// Nothing changed this time: --fail-on-change exits 0.
-	if code, out, _ := e.asm(ctx, "scan", "-s", e.scope(), "--fail-on-change"); code != exitOK || !strings.Contains(out, "No changes since snapshot #2") {
+	if code, out, _ := e.mangwon(ctx, "scan", "-s", e.scope(), "--fail-on-change"); code != exitOK || !strings.Contains(out, "No changes since snapshot #2") {
 		t.Errorf("unchanged scan: exit %d\n%s", code, out)
 	}
 }
@@ -181,11 +181,11 @@ func TestScanDiffReportFlow(t *testing.T) {
 func TestUnauthorizedScopeIsRefused(t *testing.T) {
 	e := newEnv(t)
 	os.WriteFile(e.scope(), []byte("name: acme\ndomains: [example.com]\n"), 0o600)
-	code, _, errOut := e.asm(context.Background(), "scan", "-s", e.scope())
+	code, _, errOut := e.mangwon(context.Background(), "scan", "-s", e.scope())
 	if code != exitError || !strings.Contains(errOut, "authorized") {
 		t.Fatalf("exit %d, stderr:\n%s", code, errOut)
 	}
-	if _, err := os.Stat(filepath.Join(e.dir, "asm.db")); err == nil {
+	if _, err := os.Stat(filepath.Join(e.dir, "mangwon.db")); err == nil {
 		t.Error("the database was created before the scope was validated")
 	}
 }
@@ -195,16 +195,16 @@ func TestInterruptMarksSnapshotFailed(t *testing.T) {
 	e.world.block = true
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(100*time.Millisecond, cancel) // simulates Ctrl+C
-	code, _, errOut := e.asm(ctx, "scan", "-s", e.scope())
+	code, _, errOut := e.mangwon(ctx, "scan", "-s", e.scope())
 	if code != exitInterrupt || !strings.Contains(errOut, "interrupted") {
 		t.Fatalf("exit %d, stderr:\n%s", code, errOut)
 	}
 	e.world.block = false
-	_, out, _ := e.asm(context.Background(), "snapshots", "--scope", "acme")
+	_, out, _ := e.mangwon(context.Background(), "snapshots", "--scope", "acme")
 	if !strings.Contains(out, "failed") {
 		t.Errorf("snapshot list should show the failed run:\n%s", out)
 	}
-	if code, _, errOut := e.asm(context.Background(), "diff", "--scope", "acme"); code != exitError || !strings.Contains(errOut, "no completed snapshot") {
+	if code, _, errOut := e.mangwon(context.Background(), "diff", "--scope", "acme"); code != exitError || !strings.Contains(errOut, "no completed snapshot") {
 		t.Errorf("diff with only a failed run: exit %d\n%s", code, errOut)
 	}
 }
@@ -223,12 +223,12 @@ func TestUsageErrors(t *testing.T) {
 		{[]string{"scan", "-s", "x", "--bogus"}, "unknown flag"},
 	}
 	for _, c := range cases {
-		code, _, errOut := e.asm(ctx, c.args...)
+		code, _, errOut := e.mangwon(ctx, c.args...)
 		if code != exitError || !strings.Contains(errOut, c.want) {
-			t.Errorf("asm %v: exit %d, stderr %q, want it to mention %q", c.args, code, errOut, c.want)
+			t.Errorf("mangwon %v: exit %d, stderr %q, want it to mention %q", c.args, code, errOut, c.want)
 		}
 	}
-	if code, out, _ := e.asm(ctx, "version"); code != exitOK || !strings.HasPrefix(out, "asm ") {
+	if code, out, _ := e.mangwon(ctx, "version"); code != exitOK || !strings.HasPrefix(out, "mangwon ") {
 		t.Errorf("version: exit %d, %q", code, out)
 	}
 }
@@ -254,13 +254,13 @@ func TestSourceOutageDoesNotRaiseAlarm(t *testing.T) {
 	for i := range 30 {
 		e.world.hosts = append(e.world.hosts, fmt.Sprintf("h%02d.example.com", i))
 	}
-	if code, out, _ := e.asm(ctx, "scan", "-s", e.scope()); code != exitOK {
+	if code, out, _ := e.mangwon(ctx, "scan", "-s", e.scope()); code != exitOK {
 		t.Fatalf("first scan: exit %d\n%s", code, out)
 	}
 
 	e.world.hosts = nil
 	e.world.fail = errors.New("upstream 502")
-	code, out, _ := e.asm(ctx, "scan", "-s", e.scope(), "--fail-on-change")
+	code, out, _ := e.mangwon(ctx, "scan", "-s", e.scope(), "--fail-on-change")
 	if code != exitOK {
 		t.Fatalf("outage scan: exit %d, want 0 (only possibly false removals)\n%s", code, out)
 	}
@@ -268,7 +268,7 @@ func TestSourceOutageDoesNotRaiseAlarm(t *testing.T) {
 		t.Errorf("summary should explain the outage:\n%s", out)
 	}
 
-	_, out, _ = e.asm(ctx, "diff", "--scope", "acme")
+	_, out, _ = e.mangwon(ctx, "diff", "--scope", "acme")
 	if n := strings.Count(out, "[possibly false:"); n != maxSuspectLines {
 		t.Errorf("listed %d suspect removals, want a sample of %d", n, maxSuspectLines)
 	}
@@ -282,28 +282,28 @@ func TestSourceOutageDoesNotRaiseAlarm(t *testing.T) {
 func TestOutageThenRecoveryIsQuiet(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	if code, out, _ := e.asm(ctx, "scan", "-s", e.scope()); code != exitOK {
+	if code, out, _ := e.mangwon(ctx, "scan", "-s", e.scope()); code != exitOK {
 		t.Fatalf("scan 1: exit %d\n%s", code, out)
 	}
 	healthy := e.world.hosts
 
 	e.world.hosts, e.world.fail = nil, errors.New("upstream 502")
-	code, out, _ := e.asm(ctx, "scan", "-s", e.scope(), "--fail-on-change")
+	code, out, _ := e.mangwon(ctx, "scan", "-s", e.scope(), "--fail-on-change")
 	if code != exitOK || !strings.Contains(out, "This snapshot is degraded") {
 		t.Fatalf("scan 2 (outage): exit %d\n%s", code, out)
 	}
 
 	e.world.hosts, e.world.fail = healthy, nil
-	code, out, _ = e.asm(ctx, "scan", "-s", e.scope(), "--fail-on-change")
+	code, out, _ = e.mangwon(ctx, "scan", "-s", e.scope(), "--fail-on-change")
 	if code != exitOK || !strings.Contains(out, "No changes since snapshot #1 (skipped degraded #2).") {
 		t.Fatalf("scan 3 (recovered): exit %d, want 0 and a comparison with #1\n%s", code, out)
 	}
 
-	_, out, _ = e.asm(ctx, "snapshots", "--scope", "acme")
+	_, out, _ = e.mangwon(ctx, "snapshots", "--scope", "acme")
 	if !strings.Contains(out, "SOURCES") || strings.Count(out, "degraded") != 1 {
 		t.Errorf("snapshots should mark exactly one run degraded:\n%s", out)
 	}
-	_, out, _ = e.asm(ctx, "diff", "--scope", "acme")
+	_, out, _ = e.mangwon(ctx, "diff", "--scope", "acme")
 	if !strings.Contains(out, "i skipped #2 as baseline: degraded runs under-report") {
 		t.Errorf("diff should explain the skipped baseline:\n%s", out)
 	}

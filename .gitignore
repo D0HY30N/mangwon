@@ -1,7 +1,7 @@
 # Build output
 /bin/
 /dist/
-/asm
+/mangwon
 
 # Scan data: real scopes and results describe your assets — keep them out of git
 *.db
@@ -17,3 +17,6 @@ scope.yaml
 .idea/
 .vscode/
 coverage.out
+
+# subfinder API keys are secrets
+provider-config.yaml

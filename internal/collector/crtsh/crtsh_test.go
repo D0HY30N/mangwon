@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/D0HY30N/asm/internal/model"
+	"github.com/D0HY30N/mangwon/internal/model"
 )
 
 const fixture = `[
@@ -54,7 +54,7 @@ func TestCollectParsesAndFilters(t *testing.T) {
 		if r.URL.Query().Get("output") != "json" {
 			t.Error("output=json missing")
 		}
-		if !strings.HasPrefix(r.UserAgent(), "asm/") {
+		if !strings.HasPrefix(r.UserAgent(), "mangwon/") {
 			t.Errorf("User-Agent = %q", r.UserAgent())
 		}
 		w.Write([]byte(fixture))

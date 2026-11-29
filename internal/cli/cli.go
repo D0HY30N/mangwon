@@ -1,12 +1,12 @@
-// Package cli implements the asm command line with cobra.
+// Package cli implements the mangwon command line with cobra.
 //
-//	asm scan      -s scope.yaml        run a scan, store a snapshot, show what changed
-//	asm diff      --scope NAME         compare the latest snapshot with its baseline
-//	asm report    --scope NAME         render a snapshot as Markdown or JSON
-//	asm snapshots --scope NAME         list stored snapshots
-//	asm version
+//	mangwon scan      -s scope.yaml        run a scan, store a snapshot, show what changed
+//	mangwon diff      --scope NAME         compare the latest snapshot with its baseline
+//	mangwon report    --scope NAME         render a snapshot as Markdown or JSON
+//	mangwon snapshots --scope NAME         list stored snapshots
+//	mangwon version
 //
-// Results go to stdout and logs to stderr, so `asm report ... > out.md`
+// Results go to stdout and logs to stderr, so `mangwon report ... > out.md`
 // and pipes behave.
 package cli
 
@@ -23,15 +23,15 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/D0HY30N/asm/internal/collector"
-	"github.com/D0HY30N/asm/internal/probe"
-	"github.com/D0HY30N/asm/internal/scope"
-	"github.com/D0HY30N/asm/internal/store"
-	"github.com/D0HY30N/asm/internal/store/sqlite"
-	"github.com/D0HY30N/asm/internal/version"
+	"github.com/D0HY30N/mangwon/internal/collector"
+	"github.com/D0HY30N/mangwon/internal/probe"
+	"github.com/D0HY30N/mangwon/internal/scope"
+	"github.com/D0HY30N/mangwon/internal/store"
+	"github.com/D0HY30N/mangwon/internal/store/sqlite"
+	"github.com/D0HY30N/mangwon/internal/version"
 )
 
-// Exit codes. 3 lets cron jobs and CI react to drift: `asm scan --fail-on-change`.
+// Exit codes. 3 lets cron jobs and CI react to drift: `mangwon scan --fail-on-change`.
 const (
 	exitOK        = 0
 	exitError     = 1
@@ -98,23 +98,23 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, d deps) i
 		return exitOK
 	case errors.As(err, &ce):
 		if ce.err != nil {
-			fmt.Fprintln(stderr, "asm:", ce.err)
+			fmt.Fprintln(stderr, "mangwon:", ce.err)
 		}
 		return ce.code
 	case errors.Is(err, context.Canceled):
-		fmt.Fprintln(stderr, "asm: interrupted; the snapshot was marked failed")
+		fmt.Fprintln(stderr, "mangwon: interrupted; the snapshot was marked failed")
 		return exitInterrupt
 	default:
-		fmt.Fprintln(stderr, "asm:", err)
+		fmt.Fprintln(stderr, "mangwon:", err)
 		return exitError
 	}
 }
 
 func (a *app) rootCmd() *cobra.Command {
 	root := &cobra.Command{
-		Use:   "asm",
+		Use:   "mangwon",
 		Short: "Attack surface management: discover, probe and track your external assets",
-		Long: `asm discovers hostnames from passive sources (certificate transparency,
+		Long: `mangwon discovers hostnames from passive sources (certificate transparency,
 subfinder), actively probes only those inside scope.yaml (DNS, HTTP), stores
 each run as a snapshot in SQLite, and reports what changed since the last one.
 
@@ -127,7 +127,7 @@ Only scan assets you own or have written permission to test.`,
 		},
 	}
 	pf := root.PersistentFlags()
-	pf.StringVar(&a.dbPath, "db", "asm.db", "SQLite database file")
+	pf.StringVar(&a.dbPath, "db", "mangwon.db", "SQLite database file")
 	pf.StringVar(&a.logLevel, "log-level", "info", "debug, info, warn or error")
 	pf.StringVar(&a.logFormat, "log-format", "text", "text or json (logs go to stderr)")
 
@@ -167,7 +167,7 @@ func latestID(ctx context.Context, st store.Store, scopeName string, id int64) (
 	}
 	s, err := st.LatestCompleted(ctx, scopeName, 0)
 	if errors.Is(err, store.ErrNotFound) {
-		return 0, fmt.Errorf("no completed snapshot for scope %q yet; run `asm scan` first", scopeName)
+		return 0, fmt.Errorf("no completed snapshot for scope %q yet; run `mangwon scan` first", scopeName)
 	}
 	return s.ID, err
 }
@@ -178,7 +178,7 @@ func (a *app) versionCmd() *cobra.Command {
 		Short: "Print the version",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			_, err := fmt.Fprintln(a.stdout, "asm", version.Version)
+			_, err := fmt.Fprintln(a.stdout, "mangwon", version.Version)
 			return err
 		},
 	}

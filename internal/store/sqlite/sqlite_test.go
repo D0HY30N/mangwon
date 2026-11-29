@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/D0HY30N/asm/internal/model"
-	"github.com/D0HY30N/asm/internal/store"
+	"github.com/D0HY30N/mangwon/internal/model"
+	"github.com/D0HY30N/mangwon/internal/store"
 )
 
 var (
@@ -21,7 +21,7 @@ var (
 // exercised exactly as in production. t.TempDir is removed after the test.
 func open(t *testing.T) (*DB, string) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "asm.db")
+	path := filepath.Join(t.TempDir(), "mangwon.db")
 	db, err := Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)

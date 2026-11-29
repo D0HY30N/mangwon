@@ -17,9 +17,9 @@ import (
 
 	"golang.org/x/time/rate"
 
-	"github.com/D0HY30N/asm/internal/collector"
-	"github.com/D0HY30N/asm/internal/model"
-	"github.com/D0HY30N/asm/internal/version"
+	"github.com/D0HY30N/mangwon/internal/collector"
+	"github.com/D0HY30N/mangwon/internal/model"
+	"github.com/D0HY30N/mangwon/internal/version"
 )
 
 // DefaultBaseURL is the public crt.sh endpoint.

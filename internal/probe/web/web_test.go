@@ -17,8 +17,8 @@ import (
 
 	"golang.org/x/text/encoding/korean"
 
-	"github.com/D0HY30N/asm/internal/probe"
-	"github.com/D0HY30N/asm/internal/scope"
+	"github.com/D0HY30N/mangwon/internal/probe"
+	"github.com/D0HY30N/mangwon/internal/scope"
 )
 
 // loopScope lists loopback explicitly, the only way the gate lets it through.
@@ -97,7 +97,7 @@ func TestProbeFingerprintsAndPinsIP(t *testing.T) {
 	if h, _ := gotHost.Load().(string); !strings.HasPrefix(h, "app.example.com:") {
 		t.Errorf("Host header = %q: pinning must keep the original hostname", h)
 	}
-	if ua, _ := gotUA.Load().(string); !strings.HasPrefix(ua, "asm/") {
+	if ua, _ := gotUA.Load().(string); !strings.HasPrefix(ua, "mangwon/") {
 		t.Errorf("User-Agent = %q", ua)
 	}
 	for _, want := range []string{"PHP", "WordPress", "Nginx"} {

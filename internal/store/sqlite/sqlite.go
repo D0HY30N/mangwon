@@ -18,8 +18,8 @@ import (
 
 	_ "modernc.org/sqlite" // registers the "sqlite" driver with database/sql
 
-	"github.com/D0HY30N/asm/internal/model"
-	"github.com/D0HY30N/asm/internal/store"
+	"github.com/D0HY30N/mangwon/internal/model"
+	"github.com/D0HY30N/mangwon/internal/store"
 )
 
 // The SQL files are compiled into the binary, so a single executable carries

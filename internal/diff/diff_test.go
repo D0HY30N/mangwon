@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/D0HY30N/asm/internal/model"
-	"github.com/D0HY30N/asm/internal/store/sqlite"
+	"github.com/D0HY30N/mangwon/internal/model"
+	"github.com/D0HY30N/mangwon/internal/store/sqlite"
 )
 
 func host(value string, state model.ProbeState, sources ...string) model.Observation {
@@ -214,7 +214,7 @@ func TestOutOfScopeAssetsAreTracked(t *testing.T) {
 // Integration: Load against the real SQLite store.
 func TestLoad(t *testing.T) {
 	ctx := context.Background()
-	db, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "asm.db"))
+	db, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "mangwon.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +283,7 @@ func TestHasConfirmedChanges(t *testing.T) {
 
 func TestLoadPrefersHealthyBaseline(t *testing.T) {
 	ctx := context.Background()
-	db, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "asm.db"))
+	db, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "mangwon.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

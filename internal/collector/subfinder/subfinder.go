@@ -21,12 +21,12 @@ import (
 	"github.com/projectdiscovery/subfinder/v2/pkg/resolve"
 	"github.com/projectdiscovery/subfinder/v2/pkg/runner"
 
-	"github.com/D0HY30N/asm/internal/collector"
-	"github.com/D0HY30N/asm/internal/model"
+	"github.com/D0HY30N/mangwon/internal/collector"
+	"github.com/D0HY30N/mangwon/internal/model"
 )
 
-// Options are the knobs asm exposes. Keeping our own small struct (instead
-// of passing runner.Options around) means the rest of asm doesn't depend on
+// Options are the knobs mangwon exposes. Keeping our own small struct (instead
+// of passing runner.Options around) means the rest of mangwon doesn't depend on
 // subfinder's types, and unsafe settings can't be switched on by accident.
 type Options struct {
 	ProviderConfig     string        // API keys file; "" uses subfinder's default location
@@ -37,7 +37,7 @@ type Options struct {
 	Threads            int
 }
 
-// DefaultOptions excludes subfinder's own crt.sh source because asm already
+// DefaultOptions excludes subfinder's own crt.sh source because mangwon already
 // has a dedicated crt.sh collector; querying it twice only adds load.
 func DefaultOptions() Options {
 	return Options{
@@ -100,19 +100,19 @@ func New(o Options) (*Collector, error) {
 	return &Collector{opts: o, newEnum: newRunner}, nil
 }
 
-// runnerOptions translates asm options into subfinder's. Building
+// runnerOptions translates mangwon options into subfinder's. Building
 // runner.Options by hand skips the CLI's flag defaults, so every value that
 // matters is set explicitly here (a zero Timeout would make sources fail).
 func runnerOptions(o Options) *runner.Options {
 	o = o.withDefaults()
 	return &runner.Options{
-		// subfinder logs through a process-wide logger; silence it so asm
+		// subfinder logs through a process-wide logger; silence it so mangwon
 		// controls its own output.
 		Silent:             true,
 		DisableUpdateCheck: true,
 		CaptureSources:     true,
 		// Must stay false: wildcard removal resolves every name via DNS,
-		// which would be active traffic before asm's scope gate runs.
+		// which would be active traffic before mangwon's scope gate runs.
 		RemoveWildcard:     false,
 		Threads:            o.Threads,
 		Timeout:            int(math.Ceil(o.Timeout.Seconds())),

@@ -1,4 +1,4 @@
-# ASM report: acme
+# Attack surface report: acme
 
 | | |
 |---|---|
@@ -6,7 +6,7 @@
 | Started | 2026-11-29 09:00 UTC |
 | Duration | 4m30s |
 | Scope hash | `9f2c1e0b7a6d` |
-| Generated | asm dev, 2026-11-29 09:05 UTC |
+| Generated | mangwon dev, 2026-11-29 09:05 UTC |
 
 ## Summary
 
