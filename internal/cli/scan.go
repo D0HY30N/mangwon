@@ -18,7 +18,7 @@ import (
 	"github.com/D0HY30N/asm/internal/pipeline"
 	"github.com/D0HY30N/asm/internal/probe"
 	"github.com/D0HY30N/asm/internal/probe/dnsx"
-	"github.com/D0HY30N/asm/internal/probe/httpx"
+	"github.com/D0HY30N/asm/internal/probe/web"
 	"github.com/D0HY30N/asm/internal/report"
 	"github.com/D0HY30N/asm/internal/scope"
 )
@@ -191,9 +191,9 @@ func writeReports(dir string, doc report.Document) ([]string, error) {
 	return []string{md, js}, nil
 }
 
-// parseEndpoints reads "https:443,http:80" into httpx endpoints.
-func parseEndpoints(spec string) ([]httpx.Endpoint, error) {
-	var out []httpx.Endpoint
+// parseEndpoints reads "https:443,http:80" into web endpoints.
+func parseEndpoints(spec string) ([]web.Endpoint, error) {
+	var out []web.Endpoint
 	for _, part := range strings.Split(spec, ",") {
 		part = strings.TrimSpace(part)
 		if part == "" {
@@ -204,7 +204,7 @@ func parseEndpoints(spec string) ([]httpx.Endpoint, error) {
 		if !ok || err != nil || (scheme != "http" && scheme != "https") || port < 1 || port > 65535 {
 			return nil, fmt.Errorf("--http-ports: %q is not scheme:port (http or https, 1-65535)", part)
 		}
-		out = append(out, httpx.Endpoint{Scheme: scheme, Port: port})
+		out = append(out, web.Endpoint{Scheme: scheme, Port: port})
 	}
 	if len(out) == 0 {
 		return nil, fmt.Errorf("--http-ports: at least one scheme:port is required")
@@ -242,10 +242,10 @@ func defaultDeps() deps {
 			if err != nil {
 				return nil, err
 			}
-			o := httpx.DefaultOptions()
+			o := web.DefaultOptions()
 			o.Endpoints = eps
 			o.Timeout = f.httpTimeout
-			return httpx.New(sc, o)
+			return web.New(sc, o)
 		},
 		now: time.Now,
 	}

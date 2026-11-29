@@ -3,7 +3,6 @@ module github.com/D0HY30N/asm
 go 1.26.0
 
 require (
-	github.com/projectdiscovery/httpx v1.12.0
 	github.com/projectdiscovery/wappalyzergo v0.2.96
 	github.com/spf13/cobra v1.10.2
 	go.yaml.in/yaml/v3 v3.0.6
@@ -12,20 +11,9 @@ require (
 )
 
 require (
-	github.com/PuerkitoBio/goquery v1.13.0 // indirect
-	github.com/andybalholm/cascadia v1.3.4 // indirect
-	github.com/cloudflare/cfssl v1.6.5 // indirect
-	github.com/dop251/goja v0.0.0-20260311135729-065cd970411c // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
-	github.com/go-sourcemap/sourcemap v2.1.3+incompatible // indirect
-	github.com/google/certificate-transparency-go v1.3.3 // indirect
-	github.com/hbakhtiyor/strsim v0.0.0-20190107154042-4d2bbb273edf // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
-	github.com/logrusorgru/aurora v2.0.3+incompatible // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect
-	github.com/projectdiscovery/rawhttp v0.1.92 // indirect
-	github.com/projectdiscovery/tlsx v1.4.0 // indirect
-	github.com/projectdiscovery/useragent v0.0.109 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/spf13/pflag v1.0.10 // indirect
 	modernc.org/libc v1.80.1 // indirect
@@ -89,12 +77,12 @@ require (
 	github.com/projectdiscovery/cdncheck v1.3.1 // indirect
 	github.com/projectdiscovery/chaos-client v0.5.2 // indirect
 	github.com/projectdiscovery/dnsx v1.3.1
-	github.com/projectdiscovery/fastdialer v0.5.22
+	github.com/projectdiscovery/fastdialer v0.5.22 // indirect
 	github.com/projectdiscovery/goflags v0.2.1 // indirect
 	github.com/projectdiscovery/gologger v1.1.73 // indirect
 	github.com/projectdiscovery/hmap v0.0.102 // indirect
 	github.com/projectdiscovery/machineid v0.0.0-20250715113114-c77eb3567582 // indirect
-	github.com/projectdiscovery/networkpolicy v0.1.52
+	github.com/projectdiscovery/networkpolicy v0.1.52 // indirect
 	github.com/projectdiscovery/ratelimit v0.0.92 // indirect
 	github.com/projectdiscovery/retryabledns v1.0.116
 	github.com/projectdiscovery/retryablehttp-go v1.3.29 // indirect
@@ -126,13 +114,13 @@ require (
 	github.com/zmap/zcrypto v0.0.0-20240803002437-3a861682ac77 // indirect
 	go.etcd.io/bbolt v1.4.3 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
-	golang.org/x/crypto v0.57.0 // indirect
+	golang.org/x/crypto v0.59.0 // indirect
 	golang.org/x/exp v0.0.0-20260112195511-716be5621a96 // indirect
-	golang.org/x/net v0.59.0 // indirect
+	golang.org/x/net v0.63.0
 	golang.org/x/oauth2 v0.36.0 // indirect
 	golang.org/x/sync v0.25.0
-	golang.org/x/sys v0.49.0 // indirect
-	golang.org/x/term v0.46.0 // indirect
-	golang.org/x/text v0.42.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/term v0.48.0 // indirect
+	golang.org/x/text v0.44.0
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )

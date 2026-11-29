@@ -218,3 +218,27 @@ func TestResolvedTargetIPsIsACopy(t *testing.T) {
 		t.Fatal("callers must not be able to change an authorized target's IPs")
 	}
 }
+
+func TestStrictIPRequiresCIDRs(t *testing.T) {
+	_, err := Parse([]byte("name: a\nauthorized: true\ndomains: [example.com]\nstrict_ip: true\n"))
+	if err == nil || !strings.Contains(err.Error(), "strict_ip") {
+		t.Fatalf("err = %v, want strict_ip error", err)
+	}
+}
+
+// AllowDial must agree with the IP gate for every single address, including
+// IPv4-mapped IPv6, which a socket address may carry.
+func TestAllowDialMatchesIPGate(t *testing.T) {
+	for _, y := range []string{base, base + "strict_ip: true\n"} {
+		s := mustParse(t, y)
+		target, _ := s.Authorize("www.example.com")
+		for _, raw := range []string{"93.184.216.34", "192.0.2.10", "192.0.2.5", "203.0.113.9", "10.10.1.1", "10.0.0.1",
+			"127.0.0.1", "169.254.169.254", "100.64.0.1", "::1", "fd00::1", "::ffff:192.0.2.5", "::ffff:10.0.0.1", "2001:db8::1"} {
+			ip := netip.MustParseAddr(raw)
+			_, gate := s.AuthorizeResolved(target, []netip.Addr{ip})
+			if dial := s.AllowDial(ip); dial != gate {
+				t.Errorf("%s (strict=%v): AllowDial=%v, gate=%v", raw, s.strictIP, dial, gate)
+			}
+		}
+	}
+}

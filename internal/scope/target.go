@@ -84,9 +84,8 @@ func (s *Scope) AuthorizeResolved(t Target, ips []netip.Addr) (ResolvedTarget, b
 // probing it would hit the scanner's own network (or cloud metadata at
 // 169.254.169.254) instead of the target.
 //
-// It is an explicit prefix list (not netip's IsPrivate/IsLoopback helpers)
-// so the same data can be handed to the dialer as a deny list; see
-// DialPolicy. One source of truth for both checks.
+// An explicit prefix list (rather than netip's IsPrivate/IsLoopback helpers)
+// keeps every refused range visible in one place.
 var nonPublic = []netip.Prefix{
 	netip.MustParsePrefix("0.0.0.0/8"),      // "this network"; 0.0.0.0 reaches localhost on Linux
 	netip.MustParsePrefix("10.0.0.0/8"),     // RFC 1918
@@ -110,6 +109,18 @@ func isNonPublic(ip netip.Addr) bool {
 		}
 	}
 	return false
+}
+
+// AllowDial is the IP gate for a single address, for enforcement inside a
+// dialer at connect time.
+//
+// Why a second check: AuthorizeResolved approves the IPs DNS returned during
+// the DNS stage. A dialer hook (net.Dialer.Control) sees the address the OS
+// is about to connect to, so calling AllowDial there also covers anything
+// that could change in between (DNS rebinding, a bug in IP pinning). Both
+// checks run the same function, so they cannot disagree.
+func (s *Scope) AllowDial(ip netip.Addr) bool {
+	return s.ipAllowed(ip.Unmap())
 }
 
 func (s *Scope) ipAllowed(ip netip.Addr) bool {

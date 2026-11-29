@@ -12,9 +12,9 @@
 
 ## 특징
 
-- **스코프 강제 3중 구조**: 타입 시스템 → IP 고정(pinning) → 접속 시점(dial) 정책. [아래 설명](#스코프-강제-3중-구조)
+- **스코프 강제 3중 구조**: 타입 시스템 → IP 고정(pinning) → 접속 직전 소켓 주소 검사(`net.Dialer.Control`). [아래 설명](#스코프-강제-3중-구조)
 - **수집**: crt.sh 인증서 투명성 로그 + [subfinder](https://github.com/projectdiscovery/subfinder) (바이너리 호출이 아닌 Go 라이브러리로 연동)
-- **생존 확인**: [dnsx](https://github.com/projectdiscovery/dnsx)로 A/AAAA/CNAME, [httpx](https://github.com/projectdiscovery/httpx) + [wappalyzergo](https://github.com/projectdiscovery/wappalyzergo)로 상태코드·타이틀·서버·기술스택
+- **생존 확인**: [dnsx](https://github.com/projectdiscovery/dnsx)로 A/AAAA/CNAME, 표준 라이브러리 `net/http`로 직접 구현한 HTTP 프로버 + [wappalyzergo](https://github.com/projectdiscovery/wappalyzergo)로 상태코드·타이틀·서버·기술스택 (EUC-KR 등 레거시 인코딩 자동 변환)
 - **스냅샷 저장**: 순수 Go SQLite 드라이버([modernc.org/sqlite](https://gitlab.com/cznic/sqlite)), cgo 없이 모든 OS로 크로스컴파일
 - **변화 감지**: 신규/삭제/변경 자산, CDN IP 순환 같은 노이즈 제거, 소스 장애로 인한 **거짓 삭제 표시**
 - **출력**: Markdown(사람용), JSON(도구 연동용), `--fail-on-change` 종료 코드(cron·CI용)
@@ -32,7 +32,7 @@ flowchart LR
     G1 -- scope.Target --> D[DNS pool<br/>dnsx · workers + rate limit]
     D --> G2{IP 게이트<br/>AuthorizeResolved}
     G2 -- 금지 IP --> R2[DNS만 기록<br/>skipped_ip_policy]
-    G2 -- scope.ResolvedTarget --> H[HTTP pool<br/>httpx · IP pinning + dial policy]
+    G2 -- scope.ResolvedTarget --> H[HTTP pool<br/>net/http · IP pinning + Dialer.Control]
     H --> S[(SQLite<br/>snapshot)]
     R1 --> S
     R2 --> S
@@ -46,10 +46,14 @@ flowchart LR
 | 단계 | 방법 | 막는 것 |
 |---|---|---|
 | 1. 타입 | 능동 단계는 `string`이 아니라 `scope.Target` / `scope.ResolvedTarget`만 받음. 필드가 unexported라 `Authorize()`를 거쳐야만 생성 가능 | 범위 검사를 빠뜨린 코드 경로 (컴파일 에러) |
-| 2. IP pinning | HTTP 요청을 게이트가 승인한 IP로 고정 (Host·SNI는 원래 호스트명) | DNS 재조회로 다른 IP에 접속 |
-| 3. Dial policy | HTTP 클라이언트의 dialer가 스코프 규칙으로 접속 직전 IP 검사 | DNS rebinding, 사설·메타데이터 IP(169.254.169.254) 접속 |
+| 2. IP pinning | 직접 만든 `DialContext`가 URL의 호스트명을 무시하고 게이트가 승인한 IP로만 접속. HTTP 단계에서는 DNS 조회 자체가 없음 (Host·SNI는 원래 호스트명) | DNS 재조회로 다른 IP에 접속 |
+| 3. 소켓 주소 검사 | `net.Dialer.Control`이 OS가 `connect(2)` 하기 직전의 주소로 `scope.AllowDial()` 실행. 게이트와 **같은 함수** | DNS rebinding, pinning 버그, 사설·메타데이터 IP(169.254.169.254) 접속 |
 
-추가로 리다이렉트는 따라가지 않고(`Location`만 기록), 프록시는 dial 정책을 우회하므로 비활성화합니다.
+추가로 리다이렉트는 따라가지 않고(`Location`만 기록), 프록시는 `HTTP(S)_PROXY` 환경 변수까지 포함해 비활성화합니다. 프록시가 대신 이름을 해석하고 접속하면 위 장치가 모두 우회되기 때문입니다.
+
+#### 설계 변경: httpx → net/http
+
+처음에는 HTTP 단계에 projectdiscovery httpx 라이브러리를 썼습니다. 하지만 httpx는 이름을 스스로 다시 해석하기 때문에 IP 고정을 내부 dialer(fastdialer)의 **문서화되지 않은 context 키**에 의존해야 했고, 스코프 규칙을 그 라이브러리의 allow/deny 목록 형식으로 변환(CIDR 빼기 알고리즘 + 두 구현이 일치하는지 확인하는 차등 테스트)해야 했습니다. 실제로 쓰던 기능은 GET 한 번, 타이틀, 헤더뿐이었으므로 표준 라이브러리로 직접 구현했고, 그 결과 변환 계층이 사라지고 검사 지점이 OS 소켓 직전으로 내려갔습니다.
 
 ### 데이터 모델
 
@@ -187,9 +191,8 @@ make live    # 실제 crt.sh, subfinder 소스, 공개 DNS, example.com 질의 (
 | 검증 방식 | 예 |
 |---|---|
 | 속성 테스트 | 무작위 이름·DNS 응답을 실제 파이프라인에 넣고, 리졸버·프로버가 받은 모든 입력이 게이트를 통과한 것인지 확인. 검사가 실제로 실행되는지 확인하는 가드 포함 |
-| 차등 테스트 | 스코프 게이트와 dial 정책(서로 다른 구현)이 무작위 주소 4만 개와 모든 대역 경계에서 같은 판정을 내리는지 비교 |
-| 로컬 서버 | `httptest`로 IP pinning, SNI, 리다이렉트 미추적, dial 정책 차단을 네트워크 없이 재현 |
-| 뮤테이션 확인 | Markdown 이스케이프를 끄면 주입 테스트가 실제로 실패하는지 확인 |
+| 로컬 서버 | `httptest`로 IP pinning, 다음 승인 IP로의 대체 접속, SNI, 리다이렉트 미추적, 소켓 주소 검사 차단, EUC-KR 타이틀을 네트워크 없이 재현 |
+| 뮤테이션 확인 | `Dialer.Control`을 끄거나 프록시를 환경 변수에서 읽게 바꾸면, 또는 Markdown 이스케이프를 끄면 해당 테스트가 실제로 실패하는지 확인 |
 | Golden file | 리포트 출력을 `testdata/`에 저장하고 비교 (`go test ./internal/report/ -update`) |
 
 ## 프로젝트 구조
@@ -197,11 +200,11 @@ make live    # 실제 crt.sh, subfinder 소스, 공개 DNS, example.com 질의 (
 ```text
 cmd/asm/              진입점
 internal/
-  scope/              scope.yaml, 호스트/IP 게이트, dial 정책
+  scope/              scope.yaml, 호스트/IP 게이트
   collector/          Collector interface, fan-in runner
     crtsh/ subfinder/
   probe/              Resolver / HTTPProber interface
-    dnsx/ httpx/
+    dnsx/ web/
   pool/               제네릭 worker pool + rate limit
   pipeline/           단계 조립 (errgroup)
   store/              Store interface
@@ -215,13 +218,13 @@ internal/
 
 - [ ] 포트 스캔 ([naabu](https://github.com/projectdiscovery/naabu)): `scope.ResolvedTarget`을 받는 단계로 추가. `cidrs` 대역 직접 스캔도 이 단계에서 지원
 - [ ] 취약점 스캔 ([nuclei](https://github.com/projectdiscovery/nuclei))
+- [ ] DNS 단계도 표준 라이브러리/`miekg/dns`로 직접 구현
 - [ ] 서브도메인 탈취 후보 탐지 (CNAME + NXDOMAIN)
 - [ ] CDN/WAF 태깅, 결과 알림(Slack/웹훅)
 
 ## 알려진 한계
 
-- 바이너리 크기가 약 40MB입니다(projectdiscovery 라이브러리 포함).
-- HTTP 요청은 승인된 IP 중 첫 번째에 고정됩니다. 여러 IP 중 일부만 응답하는 호스트는 놓칠 수 있습니다.
+- 바이너리 크기가 약 38MB입니다. 대부분 subfinder와 dnsx가 끌어오는 projectdiscovery 의존성입니다.
 - GitHub은 Markdown 안의 맨 URL 텍스트를 자동으로 링크로 만듭니다. 리포트는 `[라벨](url)` 형태의 위장 링크를 막지만, 페이지 타이틀에 들어 있는 맨 URL이 클릭 가능해지는 것까지는 막지 못합니다.
 
 ## License
