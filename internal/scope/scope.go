@@ -145,6 +145,11 @@ func fromConfig(cfg fileConfig) (*Scope, error) {
 	if len(s.domains) == 0 && len(s.cidrs) == 0 {
 		errs = append(errs, errors.New("scope needs at least one domain or cidr"))
 	}
+	if s.strictIP && len(cfg.CIDRs) == 0 {
+		// strict_ip allows only listed ranges; with none, nothing could ever
+		// be probed, which is almost certainly a mistake.
+		errs = append(errs, errors.New("strict_ip: true requires at least one entry in cidrs"))
+	}
 	if err := errors.Join(errs...); err != nil {
 		return nil, fmt.Errorf("invalid scope:\n%w", err)
 	}
