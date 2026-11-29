@@ -1,0 +1,97 @@
+// Package model defines the core data types shared by every pipeline stage.
+//
+// Relationships:
+//
+//	Snapshot 1 ──< Observation >── 1 Asset
+//	                   └──< sources (names of the collectors that found it)
+//
+// An Asset is the long-lived identity ("api.example.com"). An Observation is
+// what one Snapshot saw about that Asset. Diffs compare Observations.
+package model
+
+import "time"
+
+// AssetKind distinguishes asset types. Using a named string type (instead of a
+// bare string) lets the compiler catch mix-ups and keeps values readable in
+// SQLite and JSON.
+type AssetKind string
+
+const (
+	KindHost AssetKind = "host"
+	// Extension point (phase 2): KindService for "ip:port" found by naabu.
+)
+
+// Asset is an attack-surface item identified by (Kind, Value) across snapshots.
+type Asset struct {
+	ID        int64     `json:"id,omitempty"`
+	Kind      AssetKind `json:"kind"`
+	Value     string    `json:"value"` // normalized, see NormalizeHost
+	FirstSeen time.Time `json:"first_seen"`
+	LastSeen  time.Time `json:"last_seen"`
+}
+
+// SnapshotStatus tracks the lifecycle of one scan run.
+type SnapshotStatus string
+
+const (
+	SnapshotRunning   SnapshotStatus = "running"
+	SnapshotCompleted SnapshotStatus = "completed"
+	SnapshotFailed    SnapshotStatus = "failed"
+)
+
+// Snapshot is one scan run.
+type Snapshot struct {
+	ID        int64     `json:"id"`
+	ScopeName string    `json:"scope_name"`
+	ScopeHash string    `json:"scope_hash"` // warns when diffing runs made with different scopes
+	StartedAt time.Time `json:"started_at"`
+	// A pointer expresses "not finished yet" as nil, which a zero time.Time can't do cleanly.
+	FinishedAt *time.Time     `json:"finished_at,omitempty"`
+	Status     SnapshotStatus `json:"status"`
+}
+
+// ProbeState records what the active stages did with an asset.
+type ProbeState string
+
+const (
+	ProbeAlive ProbeState = "alive" // resolved and/or answered HTTP
+	ProbeDead  ProbeState = "dead"  // in scope, but did not resolve or answer
+	// ProbeSkipped means the asset was discovered passively but is outside
+	// scope.yaml, so no active request was ever sent to it.
+	ProbeSkipped ProbeState = "skipped_out_of_scope"
+)
+
+// Discovery is what a collector emits: a candidate asset and who found it.
+type Discovery struct {
+	Kind   AssetKind
+	Value  string
+	Source string
+}
+
+// DNSResult holds resolved records for a host.
+type DNSResult struct {
+	A     []string `json:"a,omitempty"`
+	AAAA  []string `json:"aaaa,omitempty"`
+	CNAME []string `json:"cname,omitempty"`
+}
+
+// HTTPResult describes one web endpoint that answered.
+type HTTPResult struct {
+	URL           string   `json:"url"`
+	StatusCode    int      `json:"status_code"`
+	Title         string   `json:"title,omitempty"`
+	WebServer     string   `json:"web_server,omitempty"`
+	Tech          []string `json:"tech,omitempty"`
+	ContentLength int      `json:"content_length"`
+}
+
+// Observation is the state of one Asset within one Snapshot.
+type Observation struct {
+	SnapshotID int64        `json:"snapshot_id"`
+	Asset      Asset        `json:"asset"`
+	InScope    bool         `json:"in_scope"`
+	ProbeState ProbeState   `json:"probe_state"`
+	Sources    []string     `json:"sources"`
+	DNS        *DNSResult   `json:"dns,omitempty"` // nil: not resolved (or not allowed to)
+	HTTP       []HTTPResult `json:"http,omitempty"`
+}
