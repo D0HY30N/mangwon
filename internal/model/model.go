@@ -101,7 +101,9 @@ func (r *DNSResult) Addrs() []netip.Addr {
 // HTTPResult describes one web endpoint that answered.
 type HTTPResult struct {
 	URL           string   `json:"url"`
+	IP            string   `json:"ip"` // the address actually connected to
 	StatusCode    int      `json:"status_code"`
+	Location      string   `json:"location,omitempty"` // redirect target, recorded but never followed
 	Title         string   `json:"title,omitempty"`
 	WebServer     string   `json:"web_server,omitempty"`
 	Tech          []string `json:"tech,omitempty"`

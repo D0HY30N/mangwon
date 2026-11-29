@@ -32,3 +32,15 @@ var ErrInvalidTarget = errors.New("probe: target did not come from the scope gat
 type Resolver interface {
 	Resolve(ctx context.Context, t scope.Target) (*model.DNSResult, error)
 }
+
+// ErrBlockedByPolicy means the dialer refused to connect because the
+// address no longer satisfied the scope (e.g. DNS changed after the gate).
+var ErrBlockedByPolicy = errors.New("probe: connection blocked by scope dial policy")
+
+// HTTPProber fingerprints web endpoints on hosts that passed both gates.
+//
+// A port that doesn't answer is not an error (there is simply no web
+// service). Errors are reserved for cancellation and ErrBlockedByPolicy.
+type HTTPProber interface {
+	Probe(ctx context.Context, t scope.ResolvedTarget) ([]model.HTTPResult, error)
+}
