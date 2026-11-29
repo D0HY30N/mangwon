@@ -1,17 +1,17 @@
 # Contributing to mangwon
 
-Thanks for helping. This page covers the setup, the checks a change must pass, and the rules that keep mangwon safe to run.
+This page covers the development setup, the checks a change has to pass, and the rules that keep mangwon's scope guarantees intact.
 
-## The rule that matters most
+## Scope rules
 
-mangwon's promise is that nothing outside `scope.yaml` ever receives an active request. Every change has to keep it:
+mangwon must never send an active request outside `scope.yaml`. Every change has to keep it that way:
 
 - **A new active stage (port scan, vulnerability scan, anything that sends packets to a target) must take `scope.Target` or `scope.ResolvedTarget`, never a string or an IP.** Those types can only be produced by the scope gates.
 - Network clients for active stages must not resolve names themselves, follow redirects, or use proxies; dial approved IPs and keep a `net.Dialer.Control` check (see `internal/probe/web`).
 - Passive collectors may only talk to third-party data sources, never to the target.
 - Text chosen by a scanned host (titles, headers, banners) is untrusted wherever it is shown: Markdown, HTML, the terminal, Burp's UI.
 
-Pull requests that weaken any of these will not be merged, however useful the feature.
+Changes that weaken these rules will not be merged.
 
 ## Development setup
 
@@ -37,7 +37,7 @@ make build      # ./bin/mangwon
 
 Tests never touch the internet unless `ASM_LIVE=1` is set; use `httptest`, the local DNS server in `internal/probe/resolver`, or fakes behind the interfaces.
 
-When you add a safety check, prove the test can fail: disable the check, see the test fail, restore it. Several tests in the repository were written this way.
+When you add a safety check, make sure its test can fail: turn the check off, confirm the test fails, then turn it back on.
 
 ## Dashboard text
 
