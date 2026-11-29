@@ -9,7 +9,11 @@
 // what one Snapshot saw about that Asset. Diffs compare Observations.
 package model
 
-import "time"
+import (
+	"net/netip"
+	"slices"
+	"time"
+)
 
 // AssetKind distinguishes asset types. Using a named string type (instead of a
 // bare string) lets the compiler catch mix-ups and keeps values readable in
@@ -70,9 +74,28 @@ type Discovery struct {
 
 // DNSResult holds resolved records for a host.
 type DNSResult struct {
-	A     []string `json:"a,omitempty"`
-	AAAA  []string `json:"aaaa,omitempty"`
-	CNAME []string `json:"cname,omitempty"`
+	// Status is the DNS response code (NOERROR, NXDOMAIN, ...). A CNAME
+	// with NXDOMAIN is a classic dangling-record / takeover signal.
+	Status string   `json:"status,omitempty"`
+	A      []string `json:"a,omitempty"`
+	AAAA   []string `json:"aaaa,omitempty"`
+	CNAME  []string `json:"cname,omitempty"`
+}
+
+// Addrs parses A and AAAA records, skipping anything malformed.
+// A method on a pointer receiver treats a nil *DNSResult as "no records"
+// instead of panicking, so callers don't need a nil check.
+func (r *DNSResult) Addrs() []netip.Addr {
+	if r == nil {
+		return nil
+	}
+	out := make([]netip.Addr, 0, len(r.A)+len(r.AAAA))
+	for _, s := range slices.Concat(r.A, r.AAAA) {
+		if a, err := netip.ParseAddr(s); err == nil {
+			out = append(out, a.Unmap())
+		}
+	}
+	return out
 }
 
 // HTTPResult describes one web endpoint that answered.
