@@ -1,0 +1,26 @@
+{{define "content"}}
+<h1>{{.Value}}</h1>
+<p class="meta">Scope <a href="/scopes/{{.Scope}}">{{.Scope}}</a> ·
+  first seen in <a href="/snapshots/{{.FirstSeen.ID}}">#{{.FirstSeen.ID}}</a> ({{ts .FirstSeen.StartedAt}}) ·
+  last seen in <a href="/snapshots/{{.LastSeen.ID}}">#{{.LastSeen.ID}}</a> ({{ts .LastSeen.StartedAt}})</p>
+
+<section>
+  <h2>History</h2>
+  <table class="data">
+    <thead><tr><th>Snapshot</th><th>Date</th><th>State</th><th>IPs</th><th>CNAME</th><th>Web</th><th>Sources</th></tr></thead>
+    <tbody>{{range .Rows}}<tr{{if not .Seen}} class="absent"{{end}}>
+      <td><a href="/snapshots/{{.Snapshot.ID}}">#{{.Snapshot.ID}}</a>{{if .Snapshot.Degraded}}<sup class="muted">degraded</sup>{{end}}</td>
+      <td>{{ts .Snapshot.StartedAt}}</td>
+      {{if .Seen}}
+      <td>{{template "state" .Obs.ProbeState}}</td>
+      <td>{{list (ips .Obs.DNS)}}</td>
+      <td>{{list (cnames .Obs.DNS)}}</td>
+      <td>{{range .Obs.HTTP}}<div><code>{{.URL}}</code> {{.StatusCode}} {{.Title}}</div>{{end}}</td>
+      <td class="muted">{{list .Obs.Sources}}</td>
+      {{else}}
+      <td colspan="5" class="muted">not seen in this snapshot</td>
+      {{end}}
+    </tr>{{end}}</tbody>
+  </table>
+</section>
+{{end}}

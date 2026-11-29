@@ -1,0 +1,25 @@
+{{define "content"}}
+<h1>Scopes</h1>
+{{if .Rows}}
+<table class="data">
+  <thead><tr>
+    <th>Scope</th><th>Latest</th><th>Finished</th>
+    <th class="num">In scope</th><th class="num">Alive</th><th class="num">Web</th><th class="num">Out of scope</th>
+    <th>In scope over time</th>
+  </tr></thead>
+  <tbody>{{range .Rows}}<tr>
+    <td><a href="/scopes/{{.Name}}">{{.Name}}</a></td>
+    {{with .Latest}}
+    <td><a href="/snapshots/{{.Snapshot.ID}}">#{{.Snapshot.ID}}</a>{{if .Snapshot.Degraded}} <span class="badge warn">degraded</span>{{end}}</td>
+    <td>{{ts .Snapshot.FinishedAt}}</td>
+    <td class="num">{{.InScope}}</td><td class="num">{{.Alive}}</td><td class="num">{{.WebServices}}</td><td class="num">{{.OutOfScope}}</td>
+    {{else}}
+    <td colspan="6" class="muted">no completed snapshot yet</td>
+    {{end}}
+    <td>{{.Spark}}</td>
+  </tr>{{end}}</tbody>
+</table>
+{{else}}
+<p class="empty">No scans yet. Run <code>mangwon scan -s scope.yaml</code> first.</p>
+{{end}}
+{{end}}

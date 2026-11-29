@@ -1,0 +1,48 @@
+{{define "content"}}
+<div class="head">
+  <h1>{{.Scope}}</h1>
+  {{if .Doc}}<a class="btn" href="/api/v1/scopes/{{.Scope}}/burp" download="mangwon-{{.Scope}}-burp.json">Burp export (JSON)</a>{{end}}
+</div>
+
+{{with .Doc}}
+<p class="meta">Latest completed snapshot <a href="/snapshots/{{.Snapshot.ID}}">#{{.Snapshot.ID}}</a> · {{ts .Snapshot.StartedAt}} · {{dur .Snapshot}}{{if .Snapshot.Degraded}} · <span class="badge warn">degraded</span>{{end}}</p>
+<section class="cards">
+  <div class="card"><span>In scope</span><b>{{.Summary.InScope}}</b></div>
+  <div class="card"><span>Alive</span><b>{{.Summary.Alive}}</b></div>
+  <div class="card"><span>Web services</span><b>{{.Summary.WebServices}}</b></div>
+  <div class="card"><span>Refused by IP policy</span><b>{{.Summary.IPBlocked}}</b></div>
+  <div class="card"><span>Out of scope</span><b>{{.Summary.OutOfScope}}</b></div>
+</section>
+{{end}}
+
+{{with .Chart}}
+<section>
+  <h2>Trend</h2>
+  <p class="legend"><span class="key s1"></span>In scope <span class="key s2"></span>Alive <span class="key s3"></span>Web services</p>
+  {{.}}
+</section>
+{{end}}
+
+{{with .Doc}}
+{{template "changes" .Diff}}
+{{template "web" .}}
+{{template "hosts" .}}
+{{else}}
+<p class="empty">No completed snapshot yet for this scope.</p>
+{{end}}
+
+<section>
+  <h2>Snapshots</h2>
+  <table class="data">
+    <thead><tr><th>ID</th><th>Status</th><th>Sources</th><th>Started</th><th>Duration</th><th>Scope hash</th></tr></thead>
+    <tbody>{{range .Snapshots}}<tr>
+      <td><a href="/snapshots/{{.ID}}">#{{.ID}}</a></td>
+      <td><span class="badge {{.Status}}">{{.Status}}</span></td>
+      <td>{{if .Degraded}}<span class="badge warn">degraded</span>{{else}}ok{{end}}</td>
+      <td>{{ts .StartedAt}}</td>
+      <td>{{dur .}}</td>
+      <td><code>{{short .ScopeHash}}</code></td>
+    </tr>{{end}}</tbody>
+  </table>
+</section>
+{{end}}

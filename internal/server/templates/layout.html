@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · mangwon</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">mangwon <span>망원</span></a>
+  <nav><a href="/">Scopes</a></nav>
+  <span class="ro">read-only · localhost</span>
+</header>
+<main>
+{{template "content" .}}
+</main>
+<footer>Only assets inside <code>scope.yaml</code> received active requests. Out-of-scope names were recorded from passive sources only.</footer>
+</body>
+</html>
+
+{{/* ---- shared blocks ------------------------------------------------ */}}
+
+{{define "state"}}<span class="badge {{.}}">{{.}}</span>{{end}}
+
+{{define "changes"}}
+<section>
+  <h2>Changes</h2>
+  {{if .FirstScan}}
+  <p class="muted">First scan of this scope: there is no baseline to compare with yet.</p>
+  {{else}}
+  <p>Compared with <a href="/snapshots/{{.Base.ID}}">#{{.Base.ID}}</a> ({{ts .Base.StartedAt}}):
+    <b>{{len .Added}}</b> added, <b>{{len .Removed}}</b> removed ({{suspect .Removed}} possibly false), <b>{{len .Changed}}</b> changed.</p>
+  {{with .SkippedBaselines}}<p class="note info">Skipped as baseline: {{range $i, $id := .}}{{if $i}}, {{end}}<a href="/snapshots/{{$id}}">#{{$id}}</a>{{end}}. Degraded snapshots under-report because a passive source failed.</p>{{end}}
+  {{if .Base.Degraded}}<p class="note warn">Baseline #{{.Base.ID}} is itself degraded (no snapshot with all sources healthy yet), so some additions may be assets returning after an outage.</p>{{end}}
+  {{if .ScopeChanged}}<p class="note warn"><code>scope.yaml</code> changed between these snapshots; some differences may come from the scope, not the internet.</p>{{end}}
+  {{range .FailedSources}}<p class="note warn">Source <code>{{.Collector}}</code> failed for <code>{{.Domain}}</code>: {{.Error}}</p>{{end}}
+  {{$scope := .Head.ScopeName}}
+  {{if or .Added .Removed .Changed}}
+  <table class="data">
+    <thead><tr><th>Change</th><th>Asset</th><th>Details</th></tr></thead>
+    <tbody>
+    {{range firstC 200 .Added}}<tr><td><span class="badge added">added</span></td><td><a href="/scopes/{{$scope}}/assets/{{.Value}}">{{.Value}}</a></td><td>{{if .InScope}}{{template "state" .New.ProbeState}}{{else}}<span class="muted">out of scope</span>{{end}}</td></tr>{{end}}
+    {{range firstC 200 .Removed}}<tr><td><span class="badge removed">removed</span></td><td><a href="/scopes/{{$scope}}/assets/{{.Value}}">{{.Value}}</a></td><td>{{with .Suspect}}<span class="badge warn">possibly false</span> <span class="muted">{{.}}</span>{{end}}</td></tr>{{end}}
+    {{range firstC 200 .Changed}}<tr><td><span class="badge changed">changed</span></td><td><a href="/scopes/{{$scope}}/assets/{{.Value}}">{{.Value}}</a></td><td><ul class="fields">{{range .Fields}}<li><code>{{.Field}}</code> <del>{{.Old}}</del> → <ins>{{.New}}</ins></li>{{end}}</ul></td></tr>{{end}}
+    </tbody>
+  </table>
+  {{with moreC 200 .Added .Removed .Changed}}<p class="muted">Long lists are cut at 200 rows each ({{.}} more); the JSON API has everything.</p>{{end}}
+  {{end}}
+  {{end}}
+</section>
+{{end}}
+
+{{define "web"}}
+<section>
+  <h2>Web services</h2>
+  {{with web .Assets}}
+  <input class="filter" type="search" placeholder="Filter by host, title, server, tech…" data-table="web-table" aria-label="Filter web services">
+  <table class="data" id="web-table">
+    <thead><tr><th>URL</th><th class="num">Status</th><th>Title</th><th>Server</th><th>Tech</th><th>IP</th></tr></thead>
+    <tbody>{{range .}}<tr>
+      <td><code>{{.URL}}</code></td>
+      <td class="num">{{.StatusCode}}{{with .Location}}<br><span class="muted" title="{{.}}">→ redirect</span>{{end}}</td>
+      <td>{{.Title}}</td>
+      <td>{{.WebServer}}</td>
+      <td>{{list .Tech}}</td>
+      <td><code>{{.IP}}</code></td>
+    </tr>{{end}}</tbody>
+  </table>
+  {{else}}<p class="muted">None found.</p>{{end}}
+</section>
+{{end}}
+
+{{define "hosts"}}
+{{$scope := .Snapshot.ScopeName}}
+<section>
+  <h2>Hosts in scope</h2>
+  {{with filter .Assets "alive" "dead"}}
+  <input class="filter" type="search" placeholder="Filter hosts…" data-table="host-table" aria-label="Filter hosts">
+  <table class="data" id="host-table">
+    <thead><tr><th>Host</th><th>State</th><th>IPs</th><th>CNAME</th><th>Sources</th></tr></thead>
+    <tbody>{{range .}}<tr>
+      <td><a href="/scopes/{{$scope}}/assets/{{.Asset.Value}}">{{.Asset.Value}}</a></td>
+      <td>{{template "state" .ProbeState}}</td>
+      <td>{{list (ips .DNS)}}</td>
+      <td>{{list (cnames .DNS)}}</td>
+      <td class="muted">{{list .Sources}}</td>
+    </tr>{{end}}</tbody>
+  </table>
+  {{else}}<p class="muted">None.</p>{{end}}
+</section>
+<section>
+  <h2>In scope, refused by IP policy</h2>
+  <p class="muted">Names inside the scope that resolve to excluded, non-public, or (with <code>strict_ip</code>) unlisted addresses. DNS was queried; no HTTP request was sent.</p>
+  {{with filter .Assets "skipped_ip_policy"}}
+  <table class="data">
+    <thead><tr><th>Host</th><th>Resolves to</th><th>Sources</th></tr></thead>
+    <tbody>{{range .}}<tr><td><a href="/scopes/{{$scope}}/assets/{{.Asset.Value}}">{{.Asset.Value}}</a></td><td>{{list (ips .DNS)}}</td><td class="muted">{{list .Sources}}</td></tr>{{end}}</tbody>
+  </table>
+  {{else}}<p class="muted">None.</p>{{end}}
+</section>
+<section>
+  <h2>Out of scope (passive only)</h2>
+  {{with filter .Assets "skipped_out_of_scope"}}
+  <p class="muted">{{len .}} names were found by passive sources but are outside <code>scope.yaml</code>, so they received no requests.</p>
+  <table class="data">
+    <thead><tr><th>Host</th><th>Sources</th></tr></thead>
+    <tbody>{{range first 100 .}}<tr><td>{{.Asset.Value}}</td><td class="muted">{{list .Sources}}</td></tr>{{end}}</tbody>
+  </table>
+  {{with more 100 .}}<p class="muted">…and {{.}} more (see the JSON API).</p>{{end}}
+  {{else}}<p class="muted">None.</p>{{end}}
+</section>
+{{end}}

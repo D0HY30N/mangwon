@@ -1,0 +1,36 @@
+{{define "content"}}
+{{with .Doc}}
+<div class="head">
+  <h1>Snapshot #{{.Snapshot.ID}}</h1>
+  <a class="btn" href="/api/v1/snapshots/{{.Snapshot.ID}}" download="mangwon-snapshot-{{.Snapshot.ID}}.json">JSON</a>
+</div>
+<p class="meta">Scope <a href="/scopes/{{.Snapshot.ScopeName}}">{{.Snapshot.ScopeName}}</a> · {{ts .Snapshot.StartedAt}} · {{dur .Snapshot}} ·
+  <span class="badge {{.Snapshot.Status}}">{{.Snapshot.Status}}</span>{{if .Snapshot.Degraded}} <span class="badge warn">degraded</span>{{end}}</p>
+{{end}}
+
+{{if .Older}}
+<p class="compare">Compare with:
+  {{$id := .Doc.Snapshot.ID}}
+  {{range .Older}}<a href="/snapshots/{{$id}}?base={{.ID}}">#{{.ID}}</a>{{if .Degraded}}<sup class="muted">degraded</sup>{{end}} {{end}}
+  <a href="/snapshots/{{$id}}">(automatic)</a>
+</p>
+{{end}}
+
+{{with .Doc}}
+{{template "changes" .Diff}}
+{{template "web" .}}
+{{template "hosts" .}}
+<section>
+  <h2>Sources</h2>
+  {{with .Collectors}}
+  <table class="data">
+    <thead><tr><th>Source</th><th>Domain</th><th class="num">Found</th><th class="num">Time</th><th>Status</th></tr></thead>
+    <tbody>{{range .}}<tr>
+      <td><code>{{.Collector}}</code></td><td><code>{{.Domain}}</code></td><td class="num">{{.Found}}</td><td class="num">{{.Elapsed}}</td>
+      <td>{{if .Error}}<span class="badge warn">failed</span> <span class="muted">{{.Error}}</span>{{else}}ok{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table>
+  {{else}}<p class="muted">No passive sources ran.</p>{{end}}
+</section>
+{{end}}
+{{end}}
